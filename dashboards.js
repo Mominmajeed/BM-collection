@@ -1,0 +1,942 @@
+// ==========================================================================
+// BM COLLECTION — User Dashboard & Admin Dashboard Logic
+// ==========================================================================
+
+(function () {
+  const S = window.BMStore;
+  if (!S) return;
+
+  const ADMIN_SESSION_KEY = "bm_collection_admin_unlocked";
+  const ADMIN_PASSCODE = "admin123";
+
+  const el = {
+    // User Dashboard Elements
+    userAuthGate: document.getElementById("userAuthGate"),
+    userDashWorkspace: document.getElementById("userDashWorkspace"),
+    userLoginForm: document.getElementById("userLoginForm"),
+    userRegisterForm: document.getElementById("userRegisterForm"),
+    demoUserLoginBtn: document.getElementById("demoUserLoginBtn"),
+    userLogoutBtn: document.getElementById("userLogoutBtn"),
+    userAvatarInitials: document.getElementById("userAvatarInitials"),
+    userSidebarName: document.getElementById("userSidebarName"),
+    userSidebarEmail: document.getElementById("userSidebarEmail"),
+    userOrdersBadge: document.getElementById("userOrdersBadge"),
+    userWishBadge: document.getElementById("userWishBadge"),
+    uKpiOrders: document.getElementById("uKpiOrders"),
+    uKpiActive: document.getElementById("uKpiActive"),
+    uKpiWishlist: document.getElementById("uKpiWishlist"),
+    uKpiSpent: document.getElementById("uKpiSpent"),
+    userRecentOrders: document.getElementById("userRecentOrders"),
+    userOrdersList: document.getElementById("userOrdersList"),
+    userWishlistGrid: document.getElementById("userWishlistGrid"),
+    userProfileForm: document.getElementById("userProfileForm"),
+
+    // Admin Dashboard Elements
+    adminAuthGate: document.getElementById("adminAuthGate"),
+    adminDashWorkspace: document.getElementById("adminDashWorkspace"),
+    adminLoginForm: document.getElementById("adminLoginForm"),
+    adminPassInput: document.getElementById("adminPassInput"),
+    demoAdminLoginBtn: document.getElementById("demoAdminLoginBtn"),
+    adminLogoutBtn: document.getElementById("adminLogoutBtn"),
+    firebaseStatusPill: document.getElementById("firebaseStatusPill"),
+    adminProdCount: document.getElementById("adminProdCount"),
+    adminOrdersCount: document.getElementById("adminOrdersCount"),
+    adminCustCount: document.getElementById("adminCustCount"),
+    aKpiRevenue: document.getElementById("aKpiRevenue"),
+    aKpiOrders: document.getElementById("aKpiOrders"),
+    aKpiProducts: document.getElementById("aKpiProducts"),
+    aKpiBrands: document.getElementById("aKpiBrands"),
+    adminCategoryChart: document.getElementById("adminCategoryChart"),
+    adminBrandChart: document.getElementById("adminBrandChart"),
+    adminRecentOrdersTable: document.getElementById("adminRecentOrdersTable"),
+
+    // Admin Product Form & Inventory
+    adminFormHeading: document.getElementById("adminFormHeading"),
+    adminAddProductForm: document.getElementById("adminAddProductForm"),
+    editingProductId: document.getElementById("editingProductId"),
+    prodBrand: document.getElementById("prodBrand"),
+    prodCategory: document.getElementById("prodCategory"),
+    prodTitle: document.getElementById("prodTitle"),
+    prodSubtitle: document.getElementById("prodSubtitle"),
+    prodPrice: document.getElementById("prodPrice"),
+    prodOldPrice: document.getElementById("prodOldPrice"),
+    prodSizes: document.getElementById("prodSizes"),
+    prodBadge: document.getElementById("prodBadge"),
+    prodImageUrl: document.getElementById("prodImageUrl"),
+    prodImageFile: document.getElementById("prodImageFile"),
+    prodDesc: document.getElementById("prodDesc"),
+    adminSubmitBtn: document.getElementById("adminSubmitBtn"),
+    adminCancelEditBtn: document.getElementById("adminCancelEditBtn"),
+    adminInvSearch: document.getElementById("adminInvSearch"),
+    resetDemoDataBtn: document.getElementById("resetDemoDataBtn"),
+    adminInventoryList: document.getElementById("adminInventoryList"),
+
+    // Admin Orders, Brands, Categories, Customers
+    adminOrderStatusFilter: document.getElementById("adminOrderStatusFilter"),
+    adminOrdersList: document.getElementById("adminOrdersList"),
+    addBrandForm: document.getElementById("addBrandForm"),
+    newBrandName: document.getElementById("newBrandName"),
+    adminBrandsCloud: document.getElementById("adminBrandsCloud"),
+    addCategoryForm: document.getElementById("addCategoryForm"),
+    newCategoryName: document.getElementById("newCategoryName"),
+    adminCategoriesCloud: document.getElementById("adminCategoriesCloud"),
+    adminCustomersList: document.getElementById("adminCustomersList")
+  };
+
+  function getStatusClass(status) {
+    return String(status || "pending").toLowerCase().split(" ")[0];
+  }
+
+  function getInitials(name) {
+    return String(name || "BM")
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join("");
+  }
+
+  // ========================================================================
+  // USER DASHBOARD
+  // ========================================================================
+  function getUserOrders(user) {
+    if (!user) return [];
+    // Show orders matching this user, or guest orders placed with same phone/email
+    return S.state.orders.filter(
+      (o) =>
+        o.userId === user.id ||
+        (user.email && o.userEmail === user.email) ||
+        (user.phone && o.phone === user.phone) ||
+        (user.id === "cust-demo-1" && !o.userId)
+    );
+  }
+
+  function switchUserTab(tabName) {
+    document.querySelectorAll("[data-user-tab]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.userTab === tabName);
+    });
+    document.querySelectorAll(".user-tab-panel").forEach((p) => p.classList.add("hidden"));
+    const target = document.getElementById(`user-tab-${tabName}`);
+    if (target) target.classList.remove("hidden");
+  }
+
+  function renderOrderCards(orders) {
+    if (!orders.length) {
+      return `<p style="color:var(--ink-muted); padding:1.25rem 0;">No orders yet. Explore our Stitched, Unstitched, Stoles &amp; Jewelry collections to place your first COD order!</p>`;
+    }
+
+    return `<div class="admin-orders-list">` + orders
+      .map((o) => {
+        const cls = getStatusClass(o.status);
+        const itemsText = o.items.map((i) => `${i.brand} ${i.title} (${i.size}) ×${i.qty}`).join(", ");
+        return `
+          <div class="order-row">
+            <div style="flex:1; min-width:240px;">
+              <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap; margin-bottom:0.25rem;">
+                <strong>${S.escapeHtml(o.orderId)}</strong>
+                <span class="status-pill ${S.escapeHtml(cls)}">${S.escapeHtml(o.status)}</span>
+              </div>
+              <div style="font-size:0.82rem; color:var(--ink-secondary);">${S.escapeHtml(itemsText)}</div>
+              <div style="font-size:0.76rem; color:var(--ink-muted); margin-top:0.2rem;">
+                ${S.escapeHtml(o.date)} • ${S.escapeHtml(o.payment)} • ${S.escapeHtml(o.city)}
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <strong style="color:var(--bg-emerald); display:block;">${S.formatPKR(o.total)}</strong>
+            </div>
+          </div>
+        `;
+      })
+      .join("") + `</div>`;
+  }
+
+  function renderUserDashboard() {
+    const user = S.getCurrentUser();
+    const isLoggedIn = Boolean(user);
+
+    el.userAuthGate.classList.toggle("hidden", isLoggedIn);
+    el.userDashWorkspace.classList.toggle("hidden", !isLoggedIn);
+    S.updateHeaderUserLabel();
+
+    if (!user) return;
+
+    const orders = getUserOrders(user);
+    const activeOrders = orders.filter((o) => o.status !== "Delivered" && o.status !== "Cancelled").length;
+    const totalSpent = orders
+      .filter((o) => o.status !== "Cancelled")
+      .reduce((sum, o) => sum + Number(o.total || 0), 0);
+
+    el.userAvatarInitials.textContent = getInitials(user.name);
+    el.userSidebarName.textContent = user.name;
+    el.userSidebarEmail.textContent = user.email;
+    el.userOrdersBadge.textContent = orders.length;
+    el.userWishBadge.textContent = S.state.wishlist.length;
+
+    el.uKpiOrders.textContent = orders.length;
+    el.uKpiActive.textContent = activeOrders;
+    el.uKpiWishlist.textContent = S.state.wishlist.length;
+    el.uKpiSpent.textContent = S.formatPKR(totalSpent);
+
+    el.userRecentOrders.innerHTML = renderOrderCards(orders.slice(0, 3));
+    el.userOrdersList.innerHTML = renderOrderCards(orders);
+
+    // Wishlist grid
+    const saved = S.state.products.filter((p) => S.state.wishlist.includes(p.id));
+    if (!saved.length) {
+      el.userWishlistGrid.innerHTML = `<p style="color:var(--ink-muted);">Your wishlist is empty.</p>`;
+    } else {
+      el.userWishlistGrid.innerHTML = saved
+        .map(
+          (p) => `
+        <article class="product-card">
+          <div class="product-media">
+            <img src="${S.escapeHtml(p.image)}" alt="${S.escapeHtml(p.title)}" />
+          </div>
+          <div class="product-body">
+            <span class="product-cat-line">${S.escapeHtml(p.brand)}</span>
+            <h3 class="product-title">${S.escapeHtml(p.title)}</h3>
+            <div class="product-price-row">
+              <span class="price-now">${S.formatPKR(p.price)}</span>
+            </div>
+            <div class="product-card-actions">
+              <button class="btn btn-primary btn-sm" data-u-wish-move="${S.escapeHtml(p.id)}">Move to Bag</button>
+              <button class="quick-view-icon-btn" data-u-wish-rem="${S.escapeHtml(p.id)}">Remove</button>
+            </div>
+          </div>
+        </article>
+      `
+        )
+        .join("");
+    }
+
+    // Profile form values
+    document.getElementById("profName").value = user.name || "";
+    document.getElementById("profPhone").value = user.phone || "";
+    document.getElementById("profEmail").value = user.email || "";
+    document.getElementById("profCity").value = user.city || "";
+    document.getElementById("profAddress").value = user.address || "";
+  }
+
+  // ========================================================================
+  // ADMIN DASHBOARD
+  // ========================================================================
+  function isAdminUnlocked() {
+    return sessionStorage.getItem(ADMIN_SESSION_KEY) === "1";
+  }
+
+  function switchAdminTab(tabName) {
+    document.querySelectorAll("[data-admin-tab]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.adminTab === tabName);
+    });
+    document.querySelectorAll(".admin-tab-panel").forEach((p) => p.classList.add("hidden"));
+    const target = document.getElementById(`admin-tab-${tabName}`);
+    if (target) target.classList.remove("hidden");
+  }
+
+  function syncAdminSelects() {
+    el.prodBrand.innerHTML = S.state.brands
+      .map((b) => `<option value="${S.escapeHtml(b.name)}">${S.escapeHtml(b.name)}</option>`)
+      .join("");
+    el.prodCategory.innerHTML = S.state.categories
+      .map((c) => `<option value="${S.escapeHtml(c.name)}">${S.escapeHtml(c.name)}</option>`)
+      .join("");
+  }
+
+  function renderAnalyticsCharts() {
+    const totalProducts = S.state.products.length || 1;
+
+    // Category distribution bars
+    el.adminCategoryChart.innerHTML = S.state.categories
+      .map((c) => {
+        const items = S.state.products.filter((p) => p.category === c.name);
+        const pct = Math.round((items.length / totalProducts) * 100);
+        const avg = items.length
+          ? Math.round(items.reduce((s, p) => s + p.price, 0) / items.length)
+          : 0;
+        return `
+          <div class="bar-chart-row">
+            <div class="bar-chart-labels">
+              <strong>${S.escapeHtml(c.name)}</strong>
+              <span>${items.length} items (Avg ${S.formatPKR(avg)})</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    // Brand share bars
+    el.adminBrandChart.innerHTML = S.state.brands
+      .map((b) => {
+        const count = S.state.products.filter((p) => p.brand === b.name).length;
+        const pct = Math.round((count / totalProducts) * 100);
+        return `
+          <div class="bar-chart-row">
+            <div class="bar-chart-labels">
+              <strong>${S.escapeHtml(b.name)}</strong>
+              <span>${count} article(s) (${pct}%)</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    // Recent Orders Table
+    if (!S.state.orders.length) {
+      el.adminRecentOrdersTable.innerHTML = `<p style="color:var(--ink-muted);">No customer orders recorded yet.</p>`;
+      return;
+    }
+
+    el.adminRecentOrdersTable.innerHTML = `
+      <div class="dash-table-wrap">
+        <table class="dash-table">
+          <thead>
+            <tr>
+              <th>Order ID</th>
+              <th>Customer</th>
+              <th>City</th>
+              <th>Total</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${S.state.orders
+              .slice(0, 5)
+              .map(
+                (o) => `
+              <tr>
+                <td><strong>${S.escapeHtml(o.orderId)}</strong></td>
+                <td>${S.escapeHtml(o.customer)}</td>
+                <td>${S.escapeHtml(o.city)}</td>
+                <td><strong>${S.formatPKR(o.total)}</strong></td>
+                <td><span class="status-pill ${getStatusClass(o.status)}">${S.escapeHtml(o.status)}</span></td>
+              </tr>
+            `
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function renderAdminInventory() {
+    const q = (el.adminInvSearch.value || "").trim().toLowerCase();
+    const list = S.state.products.filter((p) => {
+      if (!q) return true;
+      return `${p.title} ${p.brand} ${p.category}`.toLowerCase().includes(q);
+    });
+
+    if (!list.length) {
+      el.adminInventoryList.innerHTML = `<p style="color:var(--ink-muted); padding:1rem 0;">No products match your search.</p>`;
+      return;
+    }
+
+    el.adminInventoryList.innerHTML = list
+      .map(
+        (p) => `
+      <div class="inv-row">
+        <img src="${S.escapeHtml(p.image)}" alt="${S.escapeHtml(p.title)}" />
+        <div>
+          <strong>${S.escapeHtml(p.title)}</strong>
+          <div style="font-size:0.78rem; color:var(--ink-muted);">${S.escapeHtml(p.brand)} • ${S.escapeHtml(p.category)} • ${S.escapeHtml(p.subtitle)}</div>
+        </div>
+        <strong>${S.formatPKR(p.price)}</strong>
+        <div class="inv-actions">
+          <button class="btn btn-outline btn-sm" data-admin-edit="${S.escapeHtml(p.id)}">Edit</button>
+          <button class="btn btn-outline btn-sm" data-admin-del="${S.escapeHtml(p.id)}">Delete</button>
+        </div>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  function renderAdminOrders() {
+    const filter = el.adminOrderStatusFilter.value;
+    const list = S.state.orders.filter((o) => filter === "All" || o.status === filter);
+
+    if (!list.length) {
+      el.adminOrdersList.innerHTML = `<p style="color:var(--ink-muted); text-align:center; padding:1.5rem;">No orders found for this filter.</p>`;
+      return;
+    }
+
+    el.adminOrdersList.innerHTML = list
+      .map((o) => {
+        const cls = getStatusClass(o.status);
+        const itemsSummary = o.items.map((i) => `${i.brand} ${i.title} (${i.size}) x${i.qty}`).join(" | ");
+        return `
+          <div class="order-row">
+            <div style="flex:1; min-width:250px;">
+              <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                <strong>${S.escapeHtml(o.orderId)} — ${S.escapeHtml(o.customer)}</strong>
+                <span class="status-pill ${cls}">${S.escapeHtml(o.status)}</span>
+              </div>
+              <div style="font-size:0.8rem; color:var(--ink-secondary); margin-top:0.2rem;">
+                ${S.escapeHtml(o.phone)} • ${S.escapeHtml(o.city)} • ${S.escapeHtml(o.address)}
+              </div>
+              <div style="font-size:0.78rem; color:var(--ink-muted); margin-top:0.2rem;">
+                ${S.escapeHtml(itemsSummary)}
+              </div>
+              <div style="font-size:0.78rem; margin-top:0.25rem;">
+                <strong>${S.formatPKR(o.total)}</strong> • ${S.escapeHtml(o.payment)} • ${S.escapeHtml(o.date)}
+              </div>
+            </div>
+            <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+              <select class="select-input" data-order-status="${S.escapeHtml(o.orderId)}">
+                <option ${o.status === "Pending Confirmation" ? "selected" : ""}>Pending Confirmation</option>
+                <option ${o.status === "Confirmed" ? "selected" : ""}>Confirmed</option>
+                <option ${o.status === "Dispatched" ? "selected" : ""}>Dispatched</option>
+                <option ${o.status === "Delivered" ? "selected" : ""}>Delivered</option>
+                <option ${o.status === "Cancelled" ? "selected" : ""}>Cancelled</option>
+              </select>
+              <button class="btn btn-outline btn-sm" data-order-del="${S.escapeHtml(o.orderId)}">Delete</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function renderAdminCustomers() {
+    el.adminCustomersList.innerHTML = `
+      <div class="dash-table-wrap">
+        <table class="dash-table">
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>Phone</th>
+              <th>City</th>
+              <th>Orders</th>
+              <th>Total Spent</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${S.state.users
+              .map((u) => {
+                const orders = getUserOrders(u);
+                const spent = orders.reduce((s, o) => s + Number(o.total || 0), 0);
+                return `
+                  <tr>
+                    <td>
+                      <strong>${S.escapeHtml(u.name)}</strong>
+                      <div style="font-size:0.75rem; color:var(--ink-muted);">${S.escapeHtml(u.email)}</div>
+                    </td>
+                    <td>${S.escapeHtml(u.phone)}</td>
+                    <td>${S.escapeHtml(u.city || "—")}</td>
+                    <td>${orders.length}</td>
+                    <td><strong>${S.formatPKR(spent)}</strong></td>
+                  </tr>
+                `;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function updateFirebaseStatusPill() {
+    if (!el.firebaseStatusPill) return;
+    const fb = window.BMFirebase;
+    if (fb && fb.isEnabled()) {
+      el.firebaseStatusPill.className = "status-pill delivered";
+      el.firebaseStatusPill.textContent = `Firebase Live (${fb.getProjectId()})`;
+    } else {
+      el.firebaseStatusPill.className = "status-pill pending";
+      el.firebaseStatusPill.textContent = "Local Demo Mode (Add firebase-config.js)";
+    }
+  }
+
+  function renderAdminDashboard() {
+    updateFirebaseStatusPill();
+    const unlocked = isAdminUnlocked();
+    el.adminAuthGate.classList.toggle("hidden", unlocked);
+    el.adminDashWorkspace.classList.toggle("hidden", !unlocked);
+    if (!unlocked) return;
+
+    const totalRevenue = S.state.orders
+      .filter((o) => o.status !== "Cancelled")
+      .reduce((sum, o) => sum + Number(o.total || 0), 0);
+
+    el.adminProdCount.textContent = S.state.products.length;
+    el.adminOrdersCount.textContent = S.state.orders.length;
+    el.adminCustCount.textContent = S.state.users.length;
+
+    el.aKpiRevenue.textContent = S.formatPKR(totalRevenue);
+    el.aKpiOrders.textContent = S.state.orders.length;
+    el.aKpiProducts.textContent = S.state.products.length;
+    el.aKpiBrands.textContent = S.state.brands.length;
+
+    syncAdminSelects();
+    renderAnalyticsCharts();
+    renderAdminInventory();
+    renderAdminOrders();
+    renderAdminCustomers();
+
+    el.adminBrandsCloud.innerHTML = S.state.brands
+      .map(
+        (b) =>
+          `<span class="chip-item">${S.escapeHtml(b.name)} <button type="button" class="remove-item-btn" data-del-brand="${S.escapeHtml(b.name)}" title="Remove">×</button></span>`
+      )
+      .join("");
+
+    el.adminCategoriesCloud.innerHTML = S.state.categories
+      .map(
+        (c) =>
+          `<span class="chip-item">${S.escapeHtml(c.name)} <button type="button" class="remove-item-btn" data-del-cat="${S.escapeHtml(c.name)}" title="Remove">×</button></span>`
+      )
+      .join("");
+  }
+
+  function resetAdminProductForm() {
+    el.editingProductId.value = "";
+    el.adminAddProductForm.reset();
+    el.prodImageUrl.value = "assets/images/stitched-emerald.jpg";
+    el.prodSizes.value = "S, M, L, XL";
+    el.adminFormHeading.textContent = "+ Add New Product";
+    el.adminSubmitBtn.textContent = "Publish Product to Store";
+    el.adminCancelEditBtn.classList.add("hidden");
+  }
+
+  function startEditProduct(productId) {
+    const p = S.state.products.find((item) => item.id === productId);
+    if (!p) return;
+    el.editingProductId.value = p.id;
+    el.prodBrand.value = p.brand;
+    el.prodCategory.value = p.category;
+    el.prodTitle.value = p.title;
+    el.prodSubtitle.value = p.subtitle;
+    el.prodPrice.value = p.price;
+    el.prodOldPrice.value = p.oldPrice || "";
+    el.prodSizes.value = (p.sizes || []).join(", ");
+    el.prodBadge.value = p.badge || "";
+    el.prodImageUrl.value = p.image || "";
+    el.prodDesc.value = p.description || "";
+    el.adminFormHeading.textContent = `Editing: ${p.title}`;
+    el.adminSubmitBtn.textContent = "Save Product Changes";
+    el.adminCancelEditBtn.classList.remove("hidden");
+    el.adminFormHeading.scrollIntoView({ behavior: "smooth" });
+  }
+
+  async function handleSaveProduct(e) {
+    e.preventDefault();
+    const editingId = el.editingProductId.value;
+    const payload = {
+      brand: el.prodBrand.value,
+      category: el.prodCategory.value,
+      title: el.prodTitle.value.trim(),
+      subtitle: el.prodSubtitle.value.trim(),
+      price: Number(el.prodPrice.value),
+      oldPrice: el.prodOldPrice.value ? Number(el.prodOldPrice.value) : null,
+      sizes: el.prodSizes.value
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      badge: el.prodBadge.value,
+      image: el.prodImageUrl.value.trim() || "assets/images/stitched-emerald.jpg",
+      description: el.prodDesc.value.trim()
+    };
+
+    if (!payload.sizes.length) payload.sizes = ["Free Size"];
+
+    let savedProduct;
+    if (editingId) {
+      const idx = S.state.products.findIndex((p) => p.id === editingId);
+      if (idx !== -1) {
+        S.state.products[idx] = { ...S.state.products[idx], ...payload };
+        savedProduct = S.state.products[idx];
+      }
+    } else {
+      savedProduct = { id: "bm-" + Date.now(), createdAt: Date.now(), ...payload };
+      S.state.products.unshift(savedProduct);
+    }
+
+    if (savedProduct && window.BMFirebase && window.BMFirebase.isEnabled()) {
+      try {
+        await window.BMFirebase.saveProduct(savedProduct);
+      } catch (err) {
+        console.error("Firestore saveProduct error:", err);
+        S.showToast("Cloud sync failed — saved locally");
+      }
+    }
+
+    S.saveToStorage(S.STORAGE_KEYS.PRODUCTS, S.state.products);
+    resetAdminProductForm();
+    S.renderCatalog();
+    renderAdminDashboard();
+    S.showToast(editingId ? `Updated "${payload.title}"!` : `Published "${payload.title}" to BM Collection!`);
+  }
+
+  // ========================================================================
+  // Bind Events
+  // ========================================================================
+  function bindDashboardEvents() {
+    // User Auth
+    el.demoUserLoginBtn.addEventListener("click", () => {
+      S.state.currentUserId = "cust-demo-1";
+      S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, S.state.currentUserId);
+      S.showToast("Signed in as Ayesha Khan");
+      renderUserDashboard();
+    });
+
+    el.userLoginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const loginId = document.getElementById("loginEmail").value.trim();
+      const pass = document.getElementById("loginPassword").value;
+
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try {
+          const profile = await window.BMFirebase.loginUser(loginId, pass);
+          if (profile) {
+            if (!S.state.users.some((u) => u.id === profile.id)) S.state.users.push(profile);
+            S.state.currentUserId = profile.id;
+            S.saveToStorage(S.STORAGE_KEYS.USERS, S.state.users);
+            S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, profile.id);
+            el.userLoginForm.reset();
+            S.showToast(`Welcome back, ${profile.name}!`);
+            renderUserDashboard();
+            return;
+          }
+        } catch (err) {
+          S.showToast(err.message || "Firebase sign-in failed");
+          return;
+        }
+      }
+
+      const lowerId = loginId.toLowerCase();
+      const user = S.state.users.find(
+        (u) => (u.email.toLowerCase() === lowerId || u.phone === loginId) && u.password === pass
+      );
+      if (!user) {
+        S.showToast("Invalid credentials — try Quick Demo Customer Login");
+        return;
+      }
+      S.state.currentUserId = user.id;
+      S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, user.id);
+      el.userLoginForm.reset();
+      S.showToast(`Welcome back, ${user.name}!`);
+      renderUserDashboard();
+    });
+
+    el.userRegisterForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("regName").value.trim();
+      const phone = document.getElementById("regPhone").value.trim();
+      const email = document.getElementById("regEmail").value.trim();
+      const city = document.getElementById("regCity").value.trim();
+      const password = document.getElementById("regPassword").value;
+
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try {
+          const profile = await window.BMFirebase.registerUser({ name, phone, email, city, password });
+          if (profile) {
+            S.state.users.push(profile);
+            S.state.currentUserId = profile.id;
+            S.saveToStorage(S.STORAGE_KEYS.USERS, S.state.users);
+            S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, profile.id);
+            el.userRegisterForm.reset();
+            S.showToast(`Account created in Firebase! Welcome, ${profile.name}`);
+            renderUserDashboard();
+            return;
+          }
+        } catch (err) {
+          S.showToast(err.message || "Registration failed");
+          return;
+        }
+      }
+
+      if (S.state.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
+        S.showToast("An account with this email already exists");
+        return;
+      }
+      const newUser = {
+        id: "cust-" + Date.now(),
+        name,
+        phone,
+        email,
+        city,
+        address: "",
+        password
+      };
+      S.state.users.push(newUser);
+      S.state.currentUserId = newUser.id;
+      S.saveToStorage(S.STORAGE_KEYS.USERS, S.state.users);
+      S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, newUser.id);
+      el.userRegisterForm.reset();
+      S.showToast(`Welcome to BM Collection, ${newUser.name}!`);
+      renderUserDashboard();
+    });
+
+    el.userLogoutBtn.addEventListener("click", async () => {
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try { await window.BMFirebase.logoutUser(); } catch {}
+      }
+      S.state.currentUserId = null;
+      S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, null);
+      S.showToast("Signed out");
+      renderUserDashboard();
+    });
+
+    // User Tabs
+    document.querySelectorAll("[data-user-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchUserTab(btn.dataset.userTab));
+    });
+    document.querySelectorAll("[data-jump-user-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchUserTab(btn.dataset.jumpUserTab));
+    });
+
+    el.userWishlistGrid.addEventListener("click", (e) => {
+      const move = e.target.closest("[data-u-wish-move]");
+      const rem = e.target.closest("[data-u-wish-rem]");
+      if (move) {
+        S.addToCart(move.dataset.uWishMove);
+        S.toggleWishlist(move.dataset.uWishMove);
+      }
+      if (rem) S.toggleWishlist(rem.dataset.uWishRem);
+    });
+
+    el.userProfileForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const user = S.getCurrentUser();
+      if (!user) return;
+      user.name = document.getElementById("profName").value.trim();
+      user.phone = document.getElementById("profPhone").value.trim();
+      user.email = document.getElementById("profEmail").value.trim();
+      user.city = document.getElementById("profCity").value.trim();
+      user.address = document.getElementById("profAddress").value.trim();
+
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try {
+          await window.BMFirebase.updateUserProfile(user.id, {
+            name: user.name,
+            phone: user.phone,
+            email: user.email,
+            city: user.city,
+            address: user.address
+          });
+        } catch (err) {
+          console.warn("Firestore profile update error:", err);
+        }
+      }
+
+      S.saveToStorage(S.STORAGE_KEYS.USERS, S.state.users);
+      S.updateHeaderUserLabel();
+      renderUserDashboard();
+      S.showToast("Profile & delivery address saved!");
+    });
+
+    // Admin Auth
+    el.adminLoginForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (el.adminPassInput.value === ADMIN_PASSCODE) {
+        sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
+        el.adminLoginForm.reset();
+        S.showToast("Admin Dashboard unlocked");
+        renderAdminDashboard();
+      } else {
+        S.showToast("Wrong passcode — demo passcode is admin123");
+      }
+    });
+
+    el.demoAdminLoginBtn.addEventListener("click", () => {
+      sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
+      S.showToast("Admin Dashboard unlocked");
+      renderAdminDashboard();
+    });
+
+    el.adminLogoutBtn.addEventListener("click", () => {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      S.showToast("Admin Dashboard locked");
+      renderAdminDashboard();
+    });
+
+    // Admin Tabs
+    document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchAdminTab(btn.dataset.adminTab));
+    });
+    document.querySelectorAll("[data-jump-admin-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchAdminTab(btn.dataset.jumpAdminTab));
+    });
+
+    // Admin Product Form & Inventory (compress image so it fits cleanly in Firestore)
+    el.prodImageFile.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 700;
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          el.prodImageUrl.value = canvas.toDataURL("image/jpeg", 0.8);
+          S.showToast("Image compressed & loaded for product");
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    el.adminAddProductForm.addEventListener("submit", handleSaveProduct);
+    el.adminCancelEditBtn.addEventListener("click", resetAdminProductForm);
+    el.adminInvSearch.addEventListener("input", renderAdminInventory);
+
+    el.resetDemoDataBtn.addEventListener("click", async () => {
+      S.state.products = structuredClone(window.BM_DEFAULTS.products);
+      S.state.brands = structuredClone(window.BM_DEFAULTS.brands);
+      S.state.categories = structuredClone(window.BM_DEFAULTS.categories);
+
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try {
+          await window.BMFirebase.seedDefaultsIfEmpty(true);
+        } catch (err) {
+          console.error("Firestore seed error:", err);
+        }
+      }
+
+      S.saveToStorage(S.STORAGE_KEYS.PRODUCTS, S.state.products);
+      S.saveToStorage(S.STORAGE_KEYS.BRANDS, S.state.brands);
+      S.saveToStorage(S.STORAGE_KEYS.CATEGORIES, S.state.categories);
+      S.renderBrands();
+      S.renderCategories();
+      S.renderCatalog();
+      renderAdminDashboard();
+      S.showToast("Demo catalog restored!");
+    });
+
+    el.adminInventoryList.addEventListener("click", async (e) => {
+      const edit = e.target.closest("[data-admin-edit]");
+      const del = e.target.closest("[data-admin-del]");
+      if (edit) startEditProduct(edit.dataset.adminEdit);
+      if (del) {
+        const delId = del.dataset.adminDel;
+        if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+          try { await window.BMFirebase.deleteProduct(delId); } catch {}
+        }
+        S.state.products = S.state.products.filter((p) => p.id !== delId);
+        S.saveToStorage(S.STORAGE_KEYS.PRODUCTS, S.state.products);
+        S.renderCatalog();
+        renderAdminDashboard();
+        S.showToast("Product deleted");
+      }
+    });
+
+    // Admin Orders
+    el.adminOrderStatusFilter.addEventListener("change", renderAdminOrders);
+    el.adminOrdersList.addEventListener("change", async (e) => {
+      const sel = e.target.closest("[data-order-status]");
+      if (!sel) return;
+      const order = S.state.orders.find((o) => o.orderId === sel.dataset.orderStatus);
+      if (order) {
+        order.status = sel.value;
+        if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+          try { await window.BMFirebase.updateOrderStatus(order.orderId, sel.value); } catch {}
+        }
+        S.saveToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
+        renderAdminDashboard();
+        S.showToast(`Order ${order.orderId} marked as ${sel.value}`);
+      }
+    });
+    el.adminOrdersList.addEventListener("click", async (e) => {
+      const del = e.target.closest("[data-order-del]");
+      if (!del) return;
+      const orderId = del.dataset.orderDel;
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try { await window.BMFirebase.deleteOrder(orderId); } catch {}
+      }
+      S.state.orders = S.state.orders.filter((o) => o.orderId !== orderId);
+      S.saveToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
+      renderAdminDashboard();
+      S.showToast("Order removed");
+    });
+
+    // Brands & Categories
+    el.addBrandForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = el.newBrandName.value.trim();
+      if (!name) return;
+      if (S.state.brands.some((b) => b.name.toLowerCase() === name.toLowerCase())) {
+        S.showToast("Brand already exists");
+        return;
+      }
+      const brandObj = { name, tagline: "Partner Brand" };
+      S.state.brands.push(brandObj);
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try { await window.BMFirebase.saveBrand(brandObj, S.state.brands.length); } catch {}
+      }
+      S.saveToStorage(S.STORAGE_KEYS.BRANDS, S.state.brands);
+      el.newBrandName.value = "";
+      S.renderBrands();
+      renderAdminDashboard();
+      S.showToast(`Brand "${name}" added!`);
+    });
+
+    el.adminBrandsCloud.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-del-brand]");
+      if (!btn) return;
+      const name = btn.dataset.delBrand;
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try { await window.BMFirebase.deleteBrand(name); } catch {}
+      }
+      S.state.brands = S.state.brands.filter((b) => b.name !== name);
+      S.saveToStorage(S.STORAGE_KEYS.BRANDS, S.state.brands);
+      S.renderBrands();
+      renderAdminDashboard();
+      S.showToast("Brand removed");
+    });
+
+    el.addCategoryForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = el.newCategoryName.value.trim();
+      if (!name) return;
+      if (S.state.categories.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+        S.showToast("Category already exists");
+        return;
+      }
+      const catObj = {
+        name,
+        subtitle: "Curated Collection",
+        image: "assets/images/stitched-emerald.jpg"
+      };
+      S.state.categories.push(catObj);
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try { await window.BMFirebase.saveCategory(catObj, S.state.categories.length); } catch {}
+      }
+      S.saveToStorage(S.STORAGE_KEYS.CATEGORIES, S.state.categories);
+      el.newCategoryName.value = "";
+      S.renderCategories();
+      renderAdminDashboard();
+      S.showToast(`Category "${name}" added!`);
+    });
+
+    el.adminCategoriesCloud.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-del-cat]");
+      if (!btn) return;
+      const name = btn.dataset.delCat;
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try { await window.BMFirebase.deleteCategory(name); } catch {}
+      }
+      S.state.categories = S.state.categories.filter((c) => c.name !== name);
+      S.saveToStorage(S.STORAGE_KEYS.CATEGORIES, S.state.categories);
+      S.renderCategories();
+      renderAdminDashboard();
+      S.showToast("Category removed");
+    });
+  }
+
+  bindDashboardEvents();
+
+  window.BMDashboards = {
+    renderUserDashboard,
+    renderAdminDashboard
+  };
+})();

@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BM Collection — Multi-Brand Pakistani Fashion House</title>
+  <meta name="description" content="Shop original Pakistani fashion brands at BM Collection: Khaadi, Zellbury, Sapphire, Limelight, J., Sana Safinaz & more. Stitched, Unstitched, Stoles & Shawls, Jewelry & Footwear." />
+  <link rel="icon" type="image/png" href="assets/images/bm-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Announcement Bar -->
+  <div class="announcement-bar">
+    <div class="container announcement-inner">
+      <span>100% Original Brands Guarantee</span>
+      <span class="dot">•</span>
+      <span>Free Delivery Nationwide Above <strong>PKR 5,000</strong></span>
+      <span class="dot">•</span>
+      <span>Use Code <strong>BM10</strong> for 10% Off</span>
+    </div>
+  </div>
+
+  <!-- Sticky Header -->
+  <header class="site-header" id="siteHeader">
+    <div class="container header-inner">
+      <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu">
+        <span></span><span></span><span></span>
+      </button>
+
+      <a href="#top" class="brand-logo" id="logoReset">
+        <img src="assets/images/bm-logo.png" alt="BM Collection Logo" class="logo-img" />
+        <span class="logo-text">
+          <strong>BM COLLECTION</strong>
+          <small>The Multi-Brand House</small>
+        </span>
+      </a>
+
+      <nav class="main-nav" id="mainNav" aria-label="Main Categories">
+        <button class="nav-link active" data-cat="All">All</button>
+        <button class="nav-link" data-cat="Stitched">Stitched</button>
+        <button class="nav-link" data-cat="Unstitched">Unstitched</button>
+        <button class="nav-link" data-cat="Stoles & Shawls">Stoles &amp; Shawls</button>
+        <button class="nav-link" data-cat="Jewelry">Jewelry</button>
+        <button class="nav-link" data-cat="Footwear & Bags">Footwear &amp; Bags</button>
+        <div class="mobile-only-nav-actions">
+          <button type="button" class="nav-link mobile-action-link" data-mobile-action="track">Track Order</button>
+          <button type="button" class="nav-link mobile-action-link" data-mobile-action="user">My Account</button>
+          <button type="button" class="nav-link mobile-action-link" data-mobile-action="admin">Admin Dashboard</button>
+        </div>
+      </nav>
+
+      <div class="header-actions">
+        <button class="icon-btn" id="searchToggleBtn" aria-label="Search products" title="Search">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        </button>
+
+        <button class="icon-btn" id="wishlistOpenBtn" aria-label="Wishlist" title="Wishlist">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          <span class="badge" id="wishlistBadge">0</span>
+        </button>
+
+        <button class="admin-pill-btn" id="trackOrderOpenBtn" title="Track Your Order">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+          <span>Track Order</span>
+        </button>
+
+        <button class="admin-pill-btn" id="userDashOpenBtn" title="Customer Account & Orders">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span id="userDashBtnLabel">My Account</span>
+        </button>
+
+        <button class="admin-pill-btn" id="adminDashOpenBtn" title="Admin Dashboard">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+          <span>Admin</span>
+        </button>
+
+        <button class="cart-pill-btn" id="cartOpenBtn" aria-label="Shopping Bag">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+          <span class="cart-count" id="cartBadge">0</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Expandable Search Bar -->
+    <div class="search-drawer" id="searchDrawer">
+      <div class="container search-drawer-inner">
+        <input type="text" id="headerSearchInput" placeholder="Search by brand (Khaadi, Zellbury), fabric (Lawn, Khaddar), jewelry, stoles..." />
+        <button class="btn-text" id="clearSearchBtn">Clear</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <div id="storefrontView">
+    <!-- Hero Section -->
+    <section class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <span class="eyebrow">Curated Pakistani Fashion • Season 2026</span>
+          <h1>Every Iconic Brand,<br /><em>One Signature Destination.</em></h1>
+          <p class="hero-desc">
+            Discover authentic Stitched Pret, Unstitched Lawn &amp; Festive Suits, Pashmina Stoles &amp; Shawls, Kundan Jewelry, and Handcrafted Khussas from <strong>Khaadi, Zellbury, Sapphire, Limelight, J., Sana Safinaz</strong> &amp; more.
+          </p>
+          <div class="hero-ctas">
+            <a href="#catalog" class="btn btn-primary" id="heroShopBtn">Shop Collection</a>
+            <a href="#brands" class="btn btn-outline">Explore Brands</a>
+          </div>
+          <div class="hero-stats">
+            <div>
+              <strong>7+</strong>
+              <span>Top Brands</span>
+            </div>
+            <div>
+              <strong>100%</strong>
+              <span>Original Stock</span>
+            </div>
+            <div>
+              <strong>COD</strong>
+              <span>All Over Pakistan</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="hero-image-frame">
+            <img src="assets/images/hero-banner.jpg" alt="BM Collection luxury embroidered Pakistani fashion showcase" fetchpriority="high" decoding="async" onerror="this.style.display='none'" />
+            <div class="hero-floating-card">
+              <span class="tag-pill">New Arrival</span>
+              <strong>Festive Pret &amp; Unstitched</strong>
+              <small>Khaadi • Zellbury • Sapphire</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Multi-Brand Strip -->
+    <section class="brands-section" id="brands">
+      <div class="container">
+        <div class="section-header-row">
+          <div>
+            <span class="eyebrow">Authorized Multi-Brand Store</span>
+            <h2>Shop by Brand</h2>
+          </div>
+          <button class="btn-link" id="resetAllFiltersTop">View All Brands →</button>
+        </div>
+        <div class="brands-strip" id="brandsStrip">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Categories Showcase -->
+    <section class="categories-section" id="categories">
+      <div class="container">
+        <div class="section-header-center">
+          <span class="eyebrow">Curated Departments</span>
+          <h2>Shop by Category</h2>
+        </div>
+        <div class="categories-grid" id="categoriesGrid">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Product Catalog -->
+    <section class="catalog-section" id="catalog">
+      <div class="container">
+        <div class="catalog-header">
+          <div>
+            <span class="eyebrow">BM Collection Storefront</span>
+            <h2 id="catalogTitle">All Collections</h2>
+            <p class="catalog-subtitle" id="catalogCount">Showing products</p>
+          </div>
+
+          <div class="catalog-controls">
+            <div class="control-group">
+              <label for="brandSelect" class="sr-only">Filter by Brand</label>
+              <select id="brandSelect" class="select-input">
+                <option value="All">All Brands</option>
+              </select>
+            </div>
+
+            <div class="control-group">
+              <label for="priceRangeSelect" class="sr-only">Filter by Price</label>
+              <select id="priceRangeSelect" class="select-input">
+                <option value="all">All Prices</option>
+                <option value="under-3000">Under PKR 3,000</option>
+                <option value="3000-6000">PKR 3,000 – 6,000</option>
+                <option value="above-6000">Above PKR 6,000</option>
+              </select>
+            </div>
+
+            <div class="control-group">
+              <label for="sortSelect" class="sr-only">Sort Products</label>
+              <select id="sortSelect" class="select-input">
+                <option value="featured">Sort: Featured</option>
+                <option value="newest">Newest Arrivals</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+              </select>
+            </div>
+
+            <label class="toggle-chip">
+              <input type="checkbox" id="saleOnlyToggle" />
+              <span>On Sale Only</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Category Filter Pills -->
+        <div class="filter-pills-row" id="categoryPills">
+          <!-- Populated dynamically by JS -->
+        </div>
+
+        <!-- Active Filter Summary -->
+        <div class="active-filters-bar hidden" id="activeFiltersBar">
+          <span id="activeFilterText"></span>
+          <button class="btn-text" id="clearFiltersBtn">Reset Filters</button>
+        </div>
+
+        <!-- Product Grid -->
+        <div class="product-grid" id="productGrid">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Trust / Value Proposition Bar -->
+    <section class="trust-section">
+      <div class="container trust-grid">
+        <div class="trust-card">
+          <div class="trust-icon">✦</div>
+          <h3>100% Authentic Brands</h3>
+          <p>Original Khaadi, Zellbury, Sapphire, Limelight &amp; Sana Safinaz articles with brand tags.</p>
+        </div>
+        <div class="trust-card">
+          <div class="trust-icon">₨</div>
+          <h3>Cash on Delivery</h3>
+          <p>Pay at your doorstep anywhere in Karachi, Lahore, Islamabad, Faisalabad &amp; nationwide.</p>
+        </div>
+        <div class="trust-card">
+          <div class="trust-icon">⇄</div>
+          <h3>7-Day Easy Exchange</h3>
+          <p>Hassle-free size or article exchange for unused items with original packaging intact.</p>
+        </div>
+        <div class="trust-card">
+          <div class="trust-icon">✆</div>
+          <h3>WhatsApp Personal Shopper</h3>
+          <p>Order directly on WhatsApp or ask for real fabric videos before dispatch.</p>
+        </div>
+      </div>
+    </section>
+    </div>
+
+    <!-- ==================================================================
+         USER DASHBOARD VIEW
+         ================================================================== -->
+    <section id="userDashboardView" class="dashboard-shell hidden" aria-label="User Dashboard">
+      <div class="container">
+        <div class="dash-topbar">
+          <div>
+            <span class="eyebrow">Customer Portal</span>
+            <h2>My Account &amp; Order Dashboard</h2>
+          </div>
+          <button class="btn btn-outline btn-sm" data-back-store>← Back to Storefront</button>
+        </div>
+
+        <!-- Customer Auth Gate (Shown when logged out) -->
+        <div id="userAuthGate" class="auth-gate-grid">
+          <div class="dash-card auth-card">
+            <span class="eyebrow">Welcome Back</span>
+            <h3>Customer Sign In</h3>
+            <p class="muted-small">Access your orders, saved addresses, and wishlist across BM Collection.</p>
+            <form id="userLoginForm" class="admin-form">
+              <div class="form-field">
+                <label for="loginEmail">Email or Phone *</label>
+                <input type="text" id="loginEmail" required placeholder="ayesha@example.com or 0300-1234567" />
+              </div>
+              <div class="form-field">
+                <label for="loginPassword">Password *</label>
+                <input type="password" id="loginPassword" required placeholder="Enter password" />
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+              <button type="button" class="btn btn-outline btn-block" id="demoUserLoginBtn">Quick Demo Customer Login (Ayesha Khan)</button>
+            </form>
+          </div>
+
+          <div class="dash-card auth-card">
+            <span class="eyebrow">New to BM Collection?</span>
+            <h3>Create Customer Account</h3>
+            <p class="muted-small">Register once for faster Cash on Delivery checkout &amp; order tracking.</p>
+            <form id="userRegisterForm" class="admin-form">
+              <div class="form-row">
+                <div class="form-field">
+                  <label for="regName">Full Name *</label>
+                  <input type="text" id="regName" required placeholder="e.g. Sara Ahmed" />
+                </div>
+                <div class="form-field">
+                  <label for="regPhone">Mobile / WhatsApp *</label>
+                  <input type="tel" id="regPhone" required placeholder="03XX-XXXXXXX" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-field">
+                  <label for="regEmail">Email *</label>
+                  <input type="email" id="regEmail" required placeholder="you@example.com" />
+                </div>
+                <div class="form-field">
+                  <label for="regCity">City *</label>
+                  <input type="text" id="regCity" required placeholder="e.g. Lahore" />
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="regPassword">Password *</label>
+                <input type="password" id="regPassword" required minlength="4" placeholder="Minimum 4 characters" />
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">Create Account</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Logged-in User Workspace -->
+        <div id="userDashWorkspace" class="dash-layout hidden">
+          <aside class="dash-sidebar">
+            <div class="dash-profile-chip">
+              <div class="dash-avatar" id="userAvatarInitials">AK</div>
+              <div>
+                <strong id="userSidebarName">Ayesha Khan</strong>
+                <small id="userSidebarEmail">ayesha@bmcollection.pk</small>
+              </div>
+            </div>
+            <nav class="dash-nav">
+              <button class="dash-nav-btn active" data-user-tab="overview">Overview</button>
+              <button class="dash-nav-btn" data-user-tab="orders">My Orders (<span id="userOrdersBadge">0</span>)</button>
+              <button class="dash-nav-btn" data-user-tab="wishlist">Saved Wishlist (<span id="userWishBadge">0</span>)</button>
+              <button class="dash-nav-btn" data-user-tab="profile">Profile &amp; Address</button>
+            </nav>
+            <button class="btn btn-outline btn-sm btn-block" id="userLogoutBtn" style="margin-top:auto;">Sign Out</button>
+          </aside>
+
+          <div class="dash-content">
+            <!-- User Overview -->
+            <div class="user-tab-panel" id="user-tab-overview">
+              <div class="kpi-grid">
+                <div class="kpi-card">
+                  <span class="kpi-label">Total Orders</span>
+                  <strong class="kpi-value" id="uKpiOrders">0</strong>
+                </div>
+                <div class="kpi-card">
+                  <span class="kpi-label">Active / Pending</span>
+                  <strong class="kpi-value" id="uKpiActive">0</strong>
+                </div>
+                <div class="kpi-card">
+                  <span class="kpi-label">Saved Wishlist</span>
+                  <strong class="kpi-value" id="uKpiWishlist">0</strong>
+                </div>
+                <div class="kpi-card">
+                  <span class="kpi-label">Total Spent</span>
+                  <strong class="kpi-value" id="uKpiSpent">PKR 0</strong>
+                </div>
+              </div>
+
+              <div class="dash-card">
+                <div class="dash-card-head">
+                  <h3>Recent Orders</h3>
+                  <button class="btn-link" data-jump-user-tab="orders">View All →</button>
+                </div>
+                <div id="userRecentOrders"></div>
+              </div>
+            </div>
+
+            <!-- User Orders -->
+            <div class="user-tab-panel hidden" id="user-tab-orders">
+              <div class="dash-card">
+                <div class="dash-card-head">
+                  <h3>Order History &amp; Live Status</h3>
+                  <a href="#catalog" class="btn btn-primary btn-sm" data-back-store>Shop More</a>
+                </div>
+                <div id="userOrdersList"></div>
+              </div>
+            </div>
+
+            <!-- User Wishlist -->
+            <div class="user-tab-panel hidden" id="user-tab-wishlist">
+              <div class="dash-card">
+                <div class="dash-card-head">
+                  <h3>My Saved Favorites</h3>
+                </div>
+                <div class="dash-wish-grid" id="userWishlistGrid"></div>
+              </div>
+            </div>
+
+            <!-- User Profile & Address -->
+            <div class="user-tab-panel hidden" id="user-tab-profile">
+              <div class="dash-card">
+                <h3>Saved Profile &amp; Default Delivery Address</h3>
+                <p class="muted-small" style="margin-bottom:1rem;">Your checkout details auto-fill from this profile.</p>
+                <form id="userProfileForm" class="admin-form">
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="profName">Full Name</label>
+                      <input type="text" id="profName" required />
+                    </div>
+                    <div class="form-field">
+                      <label for="profPhone">Mobile / WhatsApp</label>
+                      <input type="tel" id="profPhone" required />
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="profEmail">Email Address</label>
+                      <input type="email" id="profEmail" required />
+                    </div>
+                    <div class="form-field">
+                      <label for="profCity">Default City</label>
+                      <input type="text" id="profCity" required />
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label for="profAddress">Complete Delivery Address</label>
+                    <textarea id="profAddress" rows="2" placeholder="House #, Street, Sector / Block"></textarea>
+                  </div>
+                  <button type="submit" class="btn btn-primary" style="width:fit-content;">Save Profile Changes</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         ADMIN DASHBOARD VIEW
+         ================================================================== -->
+    <section id="adminDashboardView" class="dashboard-shell hidden" aria-label="Admin Dashboard">
+      <div class="container">
+        <div class="dash-topbar">
+          <div>
+            <span class="eyebrow">Store Management &amp; Analytics</span>
+            <h2>BM Collection — Admin Dashboard</h2>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+            <span class="status-pill" id="firebaseStatusPill">Checking DB...</span>
+            <button class="btn btn-outline btn-sm" data-back-store>← Back to Storefront</button>
+          </div>
+        </div>
+
+        <!-- Admin Passcode Gate -->
+        <div id="adminAuthGate" class="dash-card auth-card" style="max-width:460px; margin:1.5rem auto;">
+          <span class="eyebrow">Protected Portal</span>
+          <h3>Admin Sign In</h3>
+          <p class="muted-small">Demo passcode: <strong>admin123</strong> (or click Quick Demo Admin Access below).</p>
+          <form id="adminLoginForm" class="admin-form">
+            <div class="form-field">
+              <label for="adminPassInput">Admin Passcode</label>
+              <input type="password" id="adminPassInput" required placeholder="Enter admin123" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Unlock Admin Dashboard</button>
+            <button type="button" class="btn btn-outline btn-block" id="demoAdminLoginBtn">Quick Demo Admin Access</button>
+          </form>
+        </div>
+
+        <!-- Admin Workspace -->
+        <div id="adminDashWorkspace" class="dash-layout hidden">
+          <aside class="dash-sidebar admin-sidebar">
+            <div class="dash-profile-chip">
+              <img src="assets/images/bm-logo.png" alt="BM Collection" class="logo-img admin-logo-img" />
+              <div>
+                <strong>Store Owner</strong>
+                <small>BM Collection Admin</small>
+              </div>
+            </div>
+            <nav class="dash-nav">
+              <button class="dash-nav-btn active" data-admin-tab="analytics">Analytics Overview</button>
+              <button class="dash-nav-btn" data-admin-tab="products">Products &amp; Inventory (<span id="adminProdCount">0</span>)</button>
+              <button class="dash-nav-btn" data-admin-tab="orders">Orders Manager (<span id="adminOrdersCount">0</span>)</button>
+              <button class="dash-nav-btn" data-admin-tab="brandsCats">Brands &amp; Categories</button>
+              <button class="dash-nav-btn" data-admin-tab="customers">Customers (<span id="adminCustCount">0</span>)</button>
+            </nav>
+            <button class="btn btn-outline btn-sm btn-block" id="adminLogoutBtn" style="margin-top:auto;">Lock Admin</button>
+          </aside>
+
+          <div class="dash-content">
+            <!-- Admin Tab 1: Analytics Overview -->
+            <div class="admin-tab-panel" id="admin-tab-analytics">
+              <div class="kpi-grid">
+                <div class="kpi-card">
+                  <span class="kpi-label">Total Sales Revenue</span>
+                  <strong class="kpi-value" id="aKpiRevenue">PKR 0</strong>
+                </div>
+                <div class="kpi-card">
+                  <span class="kpi-label">Total Orders</span>
+                  <strong class="kpi-value" id="aKpiOrders">0</strong>
+                </div>
+                <div class="kpi-card">
+                  <span class="kpi-label">Active Products</span>
+                  <strong class="kpi-value" id="aKpiProducts">0</strong>
+                </div>
+                <div class="kpi-card">
+                  <span class="kpi-label">Partner Brands</span>
+                  <strong class="kpi-value" id="aKpiBrands">0</strong>
+                </div>
+              </div>
+
+              <div class="admin-analytics-grid">
+                <div class="dash-card">
+                  <h3>Catalog Distribution by Category</h3>
+                  <p class="muted-small" style="margin-bottom:1rem;">Number of products &amp; average pricing per department.</p>
+                  <div id="adminCategoryChart"></div>
+                </div>
+                <div class="dash-card">
+                  <h3>Catalog Share by Brand</h3>
+                  <p class="muted-small" style="margin-bottom:1rem;">Active articles across your multi-brand portfolio.</p>
+                  <div id="adminBrandChart"></div>
+                </div>
+              </div>
+
+              <div class="dash-card" style="margin-top:1.25rem;">
+                <div class="dash-card-head">
+                  <h3>Latest Customer Orders</h3>
+                  <button class="btn-link" data-jump-admin-tab="orders">Manage All Orders →</button>
+                </div>
+                <div id="adminRecentOrdersTable"></div>
+              </div>
+            </div>
+
+            <!-- Admin Tab 2: Products & Inventory -->
+            <div class="admin-tab-panel hidden" id="admin-tab-products">
+              <div class="dash-card" style="margin-bottom:1.25rem;">
+                <h3 id="adminFormHeading">+ Add New Product</h3>
+                <form id="adminAddProductForm" class="admin-form">
+                  <input type="hidden" id="editingProductId" value="" />
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="prodBrand">Brand *</label>
+                      <select id="prodBrand" required></select>
+                    </div>
+                    <div class="form-field">
+                      <label for="prodCategory">Category *</label>
+                      <select id="prodCategory" required></select>
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="prodTitle">Product Name *</label>
+                      <input type="text" id="prodTitle" required placeholder="e.g. Emerald Embroidered 3-Piece Lawn" />
+                    </div>
+                    <div class="form-field">
+                      <label for="prodSubtitle">Pieces / Fabric / Material *</label>
+                      <input type="text" id="prodSubtitle" required placeholder="e.g. 3-Piece • Swiss Lawn" />
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="prodPrice">Sale Price (PKR) *</label>
+                      <input type="number" id="prodPrice" required min="100" placeholder="e.g. 5490" />
+                    </div>
+                    <div class="form-field">
+                      <label for="prodOldPrice">Original Price (Optional)</label>
+                      <input type="number" id="prodOldPrice" min="100" placeholder="e.g. 6800" />
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="prodSizes">Available Sizes (comma-separated)</label>
+                      <input type="text" id="prodSizes" value="S, M, L, XL" placeholder="XS, S, M, L or Free Size" />
+                    </div>
+                    <div class="form-field">
+                      <label for="prodBadge">Tag / Badge</label>
+                      <select id="prodBadge">
+                        <option value="New Arrival">New Arrival</option>
+                        <option value="Bestseller">Bestseller</option>
+                        <option value="Sale">Sale</option>
+                        <option value="Limited Edition">Limited Edition</option>
+                        <option value="">None</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="prodImageUrl">Image Path or URL</label>
+                      <input type="text" id="prodImageUrl" value="assets/images/stitched-emerald.jpg" placeholder="assets/images/... or https://..." />
+                    </div>
+                    <div class="form-field">
+                      <label for="prodImageFile">Or Upload Image from Device</label>
+                      <input type="file" id="prodImageFile" accept="image/*" />
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label for="prodDesc">Product Details</label>
+                    <textarea id="prodDesc" rows="2" placeholder="Describe embroidery, dupatta fabric, stitching or jewelry finish..."></textarea>
+                  </div>
+                  <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+                    <button type="submit" class="btn btn-primary" id="adminSubmitBtn">Publish Product to Store</button>
+                    <button type="button" class="btn btn-outline hidden" id="adminCancelEditBtn">Cancel Edit</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="dash-card">
+                <div class="dash-card-head" style="flex-wrap:wrap; gap:0.75rem;">
+                  <h3>All Store Inventory</h3>
+                  <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <input type="text" id="adminInvSearch" class="select-input" placeholder="Search inventory..." />
+                    <button type="button" class="btn btn-outline btn-sm" id="resetDemoDataBtn">Reset Demo Catalog</button>
+                  </div>
+                </div>
+                <div class="admin-inv-list" id="adminInventoryList"></div>
+              </div>
+            </div>
+
+            <!-- Admin Tab 3: Orders Manager -->
+            <div class="admin-tab-panel hidden" id="admin-tab-orders">
+              <div class="dash-card">
+                <div class="dash-card-head" style="flex-wrap:wrap; gap:0.75rem;">
+                  <h3>Customer Orders</h3>
+                  <select id="adminOrderStatusFilter" class="select-input">
+                    <option value="All">All Statuses</option>
+                    <option value="Pending Confirmation">Pending Confirmation</option>
+                    <option value="Confirmed">Confirmed</option>
+                    <option value="Dispatched">Dispatched</option>
+                    <option value="Delivered">Delivered</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+                </div>
+                <div class="admin-orders-list" id="adminOrdersList"></div>
+              </div>
+            </div>
+
+            <!-- Admin Tab 4: Brands & Categories -->
+            <div class="admin-tab-panel hidden" id="admin-tab-brandsCats">
+              <div class="brands-cats-manager">
+                <div class="dash-card">
+                  <h3>Partner Brands</h3>
+                  <p class="muted-small">Add brands like Maria.B, Nishat Linen, Bonanza Satrangi, Ethnic, etc.</p>
+                  <form id="addBrandForm" class="inline-form">
+                    <input type="text" id="newBrandName" required placeholder="Brand name (e.g. Maria.B)" />
+                    <button type="submit" class="btn btn-primary btn-sm">Add Brand</button>
+                  </form>
+                  <div class="chip-cloud" id="adminBrandsCloud"></div>
+                </div>
+
+                <div class="dash-card">
+                  <h3>Store Categories</h3>
+                  <p class="muted-small">Expand with Perfumes, Kids Wear, Bridal, Formal Pret, etc.</p>
+                  <form id="addCategoryForm" class="inline-form">
+                    <input type="text" id="newCategoryName" required placeholder="Category name (e.g. Perfumes)" />
+                    <button type="submit" class="btn btn-primary btn-sm">Add Category</button>
+                  </form>
+                  <div class="chip-cloud" id="adminCategoriesCloud"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Admin Tab 5: Customers -->
+            <div class="admin-tab-panel hidden" id="admin-tab-customers">
+              <div class="dash-card">
+                <h3>Registered Customers</h3>
+                <p class="muted-small" style="margin-bottom:1rem;">Customers who created an account or signed in on BM Collection.</p>
+                <div id="adminCustomersList"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <div class="brand-logo footer-logo">
+          <img src="assets/images/bm-logo.png" alt="BM Collection Logo" class="logo-img footer-logo-img" />
+          <span class="logo-text">
+            <strong>BM COLLECTION</strong>
+            <small>The Multi-Brand House</small>
+          </span>
+        </div>
+        <p>Your trusted Pakistani multi-brand fashion destination for Stitched Pret, Unstitched Suits, Stoles &amp; Shawls, Fine Jewelry, and Accessories.</p>
+        <div class="payment-badges">
+          <span>Cash on Delivery</span>
+          <span>JazzCash</span>
+          <span>Easypaisa</span>
+          <span>Raast / Bank</span>
+        </div>
+      </div>
+
+      <div>
+        <h4>Categories</h4>
+        <ul class="footer-links">
+          <li><a href="#catalog" data-footer-cat="Stitched">Stitched Pret</a></li>
+          <li><a href="#catalog" data-footer-cat="Unstitched">Unstitched Suits</a></li>
+          <li><a href="#catalog" data-footer-cat="Stoles & Shawls">Stoles &amp; Shawls</a></li>
+          <li><a href="#catalog" data-footer-cat="Jewelry">Jewelry</a></li>
+          <li><a href="#catalog" data-footer-cat="Footwear & Bags">Footwear &amp; Bags</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4>Featured Brands</h4>
+        <ul class="footer-links">
+          <li><a href="#catalog" data-footer-brand="Khaadi">Khaadi</a></li>
+          <li><a href="#catalog" data-footer-brand="Zellbury">Zellbury</a></li>
+          <li><a href="#catalog" data-footer-brand="Sapphire">Sapphire</a></li>
+          <li><a href="#catalog" data-footer-brand="Limelight">Limelight</a></li>
+          <li><a href="#catalog" data-footer-brand="Sana Safinaz">Sana Safinaz</a></li>
+          <li><a href="#catalog" data-footer-brand="J.">J. (Junaid Jamshed)</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4>Customer Care</h4>
+        <ul class="footer-links">
+          <li>WhatsApp: +92 300 0000000</li>
+          <li>Email: orders@bmcollection.pk</li>
+          <li>Dispatch: Mon–Sat (24–48 hrs)</li>
+          <li><button class="footer-admin-link" id="footerTrackBtn">Track Your Order</button></li>
+          <li><button class="footer-admin-link" id="footerUserBtn">Customer Account Dashboard</button></li>
+          <li><button class="footer-admin-link" id="footerAdminBtn">Open Admin Dashboard</button></li>
+        </ul>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <p>© 2026 BM Collection. All rights reserved.</p>
+      <p>Made for Pakistani Multi-Brand Fashion Retail</p>
+    </div>
+  </footer>
+
+  <!-- Backdrop Overlay -->
+  <div class="backdrop hidden" id="backdrop"></div>
+
+  <!-- Slide-over Shopping Cart Drawer -->
+  <aside class="drawer hidden" id="cartDrawer" aria-label="Shopping Bag">
+    <div class="drawer-header">
+      <h3>Shopping Bag (<span id="drawerCartCount">0</span>)</h3>
+      <button class="close-btn" id="closeCartBtn" aria-label="Close bag">✕</button>
+    </div>
+
+    <div class="shipping-progress-box">
+      <p id="shippingProgressText">Add PKR 5,000 more for Free Nationwide Delivery</p>
+      <div class="progress-track">
+        <div class="progress-fill" id="shippingProgressBar" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <div class="drawer-body" id="cartItemsContainer">
+      <!-- Cart items rendered here -->
+    </div>
+
+    <div class="drawer-footer" id="cartFooter">
+      <div class="promo-row">
+        <input type="text" id="promoCodeInput" placeholder="Promo code (try BM10)" />
+        <button class="btn btn-outline btn-sm" id="applyPromoBtn">Apply</button>
+      </div>
+      <div class="summary-line">
+        <span>Subtotal</span>
+        <strong id="cartSubtotal">PKR 0</strong>
+      </div>
+      <div class="summary-line discount hidden" id="discountLine">
+        <span>Discount (BM10)</span>
+        <strong id="cartDiscount">- PKR 0</strong>
+      </div>
+      <div class="summary-line">
+        <span>Delivery (Nationwide)</span>
+        <strong id="cartShipping">PKR 250</strong>
+      </div>
+      <div class="summary-line total">
+        <span>Total Payable</span>
+        <strong id="cartTotal">PKR 0</strong>
+      </div>
+      <button class="btn btn-primary btn-block" id="proceedCheckoutBtn">Proceed to Checkout (COD)</button>
+      <button class="btn btn-whatsapp btn-block" id="whatsappCartBtn">Order Full Bag via WhatsApp</button>
+    </div>
+  </aside>
+
+  <!-- Slide-over Wishlist Drawer -->
+  <aside class="drawer hidden" id="wishlistDrawer" aria-label="Wishlist">
+    <div class="drawer-header">
+      <h3>Saved Favorites (<span id="drawerWishlistCount">0</span>)</h3>
+      <button class="close-btn" id="closeWishlistBtn" aria-label="Close wishlist">✕</button>
+    </div>
+    <div class="drawer-body" id="wishlistItemsContainer">
+      <!-- Wishlist items rendered here -->
+    </div>
+  </aside>
+
+  <!-- Product Quick-View Modal -->
+  <div class="modal hidden" id="quickViewModal" role="dialog" aria-modal="true">
+    <div class="modal-card quickview-card">
+      <button class="modal-close" id="closeQuickViewBtn" aria-label="Close product view">✕</button>
+      <div class="quickview-grid" id="quickViewBody">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- COD Checkout Modal -->
+  <div class="modal hidden" id="checkoutModal" role="dialog" aria-modal="true">
+    <div class="modal-card checkout-card">
+      <button class="modal-close" id="closeCheckoutBtn" aria-label="Close checkout">✕</button>
+      <div id="checkoutFormContainer">
+        <span class="eyebrow">Cash on Delivery &amp; Digital Payments</span>
+        <h2>Complete Your Order</h2>
+        <form id="checkoutForm" class="checkout-form">
+          <div class="form-row">
+            <div class="form-field">
+              <label for="custName">Full Name *</label>
+              <input type="text" id="custName" required placeholder="e.g. Ayesha Khan" />
+            </div>
+            <div class="form-field">
+              <label for="custPhone">Mobile / WhatsApp Number *</label>
+              <input type="tel" id="custPhone" required placeholder="03XX-XXXXXXX" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="custCity">City *</label>
+              <select id="custCity" required>
+                <option value="">Select City</option>
+                <option value="Karachi">Karachi</option>
+                <option value="Lahore">Lahore</option>
+                <option value="Islamabad">Islamabad</option>
+                <option value="Rawalpindi">Rawalpindi</option>
+                <option value="Faisalabad">Faisalabad</option>
+                <option value="Multan">Multan</option>
+                <option value="Peshawar">Peshawar</option>
+                <option value="Quetta">Quetta</option>
+                <option value="Sialkot">Sialkot</option>
+                <option value="Gujranwala">Gujranwala</option>
+                <option value="Hyderabad">Hyderabad</option>
+                <option value="Other City">Other City (Pakistan)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="custPayment">Payment Method *</label>
+              <select id="custPayment" required>
+                <option value="Cash on Delivery (COD)">Cash on Delivery (COD)</option>
+                <option value="JazzCash / Easypaisa">JazzCash / Easypaisa</option>
+                <option value="Bank Transfer / Raast">Bank Transfer / Raast</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="custAddress">Complete Delivery Address *</label>
+            <textarea id="custAddress" rows="2" required placeholder="House #, Street, Sector / Block, Landmark"></textarea>
+          </div>
+          <div class="form-field">
+            <label for="custNotes">Order Notes (Optional)</label>
+            <input type="text" id="custNotes" placeholder="e.g. Call before delivery" />
+          </div>
+
+          <div class="checkout-summary-box" id="checkoutSummaryBox"></div>
+
+          <button type="submit" class="btn btn-primary btn-block">Confirm Order</button>
+        </form>
+      </div>
+
+      <div id="orderSuccessContainer" class="order-success hidden">
+        <!-- Order confirmation receipt -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Track Order Modal -->
+  <div class="modal hidden" id="trackOrderModal" role="dialog" aria-modal="true">
+    <div class="modal-card checkout-card">
+      <button class="modal-close" id="closeTrackOrderBtn" aria-label="Close order tracker">✕</button>
+      <span class="eyebrow">BM Collection Dispatch</span>
+      <h2>Track Your Order</h2>
+      <p style="font-size:0.88rem; color:var(--ink-secondary); margin:0.35rem 0 1rem;">
+        Enter your Order ID (e.g. <strong>BM-123456</strong>) to view your live delivery status.
+      </p>
+      <form id="trackOrderForm" class="inline-form">
+        <input type="text" id="trackOrderInput" required placeholder="Enter Order ID (e.g. BM-123456)" />
+        <button type="submit" class="btn btn-primary btn-sm">Check Status</button>
+      </form>
+      <div id="trackOrderResult" style="margin-top:1rem;"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Firebase SDK (v10 Compat CDN) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+  <script src="data.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="firebase-service.js"></script>
+  <script src="app.js"></script>
+  <script src="dashboards.js"></script>
+</body>
+</html>

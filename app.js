@@ -1,0 +1,1117 @@
+// ==========================================================================
+// BM COLLECTION — Core Storefront, Cart, Checkout & View Router
+// ==========================================================================
+
+(function () {
+  const STORAGE_KEYS = {
+    PRODUCTS: "bm_collection_products_v1",
+    BRANDS: "bm_collection_brands_v1",
+    CATEGORIES: "bm_collection_categories_v1",
+    CART: "bm_collection_cart_v1",
+    WISHLIST: "bm_collection_wishlist_v1",
+    ORDERS: "bm_collection_orders_v1",
+    USERS: "bm_collection_users_v1",
+    CURRENT_USER: "bm_collection_current_user_v1"
+  };
+
+  const FREE_SHIPPING_THRESHOLD = 5000;
+  const STANDARD_SHIPPING_FEE = 250;
+
+  function loadFromStorage(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : structuredClone(fallback);
+    } catch {
+      return structuredClone(fallback);
+    }
+  }
+
+  function saveToStorage(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (err) {
+      console.warn("Storage write failed:", err);
+    }
+  }
+
+  const DEFAULT_USERS = [
+    {
+      id: "cust-demo-1",
+      name: "Ayesha Khan",
+      email: "ayesha@bmcollection.pk",
+      phone: "0300-1234567",
+      city: "Lahore",
+      address: "House 42-B, Gulberg III, Lahore",
+      password: "demo"
+    }
+  ];
+
+  // Shared Application State
+  const state = {
+    products: loadFromStorage(STORAGE_KEYS.PRODUCTS, window.BM_DEFAULTS.products),
+    brands: loadFromStorage(STORAGE_KEYS.BRANDS, window.BM_DEFAULTS.brands),
+    categories: loadFromStorage(STORAGE_KEYS.CATEGORIES, window.BM_DEFAULTS.categories),
+    cart: loadFromStorage(STORAGE_KEYS.CART, []),
+    wishlist: loadFromStorage(STORAGE_KEYS.WISHLIST, []),
+    orders: loadFromStorage(STORAGE_KEYS.ORDERS, []),
+    users: loadFromStorage(STORAGE_KEYS.USERS, DEFAULT_USERS),
+    currentUserId: loadFromStorage(STORAGE_KEYS.CURRENT_USER, null),
+    filters: {
+      category: "All",
+      brand: "All",
+      priceRange: "all",
+      search: "",
+      sort: "featured",
+      saleOnly: false
+    },
+    promoApplied: false,
+    quickViewProductId: null,
+    quickViewSelectedSize: null,
+    quickViewQty: 1,
+    activeView: "storefront"
+  };
+
+  // DOM References
+  const el = {
+    storefrontView: document.getElementById("storefrontView"),
+    userDashboardView: document.getElementById("userDashboardView"),
+    adminDashboardView: document.getElementById("adminDashboardView"),
+
+    mainNav: document.getElementById("mainNav"),
+    mobileMenuBtn: document.getElementById("mobileMenuBtn"),
+    logoReset: document.getElementById("logoReset"),
+    searchToggleBtn: document.getElementById("searchToggleBtn"),
+    searchDrawer: document.getElementById("searchDrawer"),
+    headerSearchInput: document.getElementById("headerSearchInput"),
+    clearSearchBtn: document.getElementById("clearSearchBtn"),
+
+    userDashOpenBtn: document.getElementById("userDashOpenBtn"),
+    userDashBtnLabel: document.getElementById("userDashBtnLabel"),
+    adminDashOpenBtn: document.getElementById("adminDashOpenBtn"),
+    trackOrderOpenBtn: document.getElementById("trackOrderOpenBtn"),
+    footerTrackBtn: document.getElementById("footerTrackBtn"),
+    footerUserBtn: document.getElementById("footerUserBtn"),
+    footerAdminBtn: document.getElementById("footerAdminBtn"),
+
+    brandsStrip: document.getElementById("brandsStrip"),
+    categoriesGrid: document.getElementById("categoriesGrid"),
+    categoryPills: document.getElementById("categoryPills"),
+    brandSelect: document.getElementById("brandSelect"),
+    priceRangeSelect: document.getElementById("priceRangeSelect"),
+    sortSelect: document.getElementById("sortSelect"),
+    saleOnlyToggle: document.getElementById("saleOnlyToggle"),
+    catalogTitle: document.getElementById("catalogTitle"),
+    catalogCount: document.getElementById("catalogCount"),
+    activeFiltersBar: document.getElementById("activeFiltersBar"),
+    activeFilterText: document.getElementById("activeFilterText"),
+    clearFiltersBtn: document.getElementById("clearFiltersBtn"),
+    resetAllFiltersTop: document.getElementById("resetAllFiltersTop"),
+    productGrid: document.getElementById("productGrid"),
+
+    backdrop: document.getElementById("backdrop"),
+    cartOpenBtn: document.getElementById("cartOpenBtn"),
+    closeCartBtn: document.getElementById("closeCartBtn"),
+    cartDrawer: document.getElementById("cartDrawer"),
+    cartBadge: document.getElementById("cartBadge"),
+    drawerCartCount: document.getElementById("drawerCartCount"),
+    cartItemsContainer: document.getElementById("cartItemsContainer"),
+    cartFooter: document.getElementById("cartFooter"),
+    shippingProgressText: document.getElementById("shippingProgressText"),
+    shippingProgressBar: document.getElementById("shippingProgressBar"),
+    promoCodeInput: document.getElementById("promoCodeInput"),
+    applyPromoBtn: document.getElementById("applyPromoBtn"),
+    cartSubtotal: document.getElementById("cartSubtotal"),
+    discountLine: document.getElementById("discountLine"),
+    cartDiscount: document.getElementById("cartDiscount"),
+    cartShipping: document.getElementById("cartShipping"),
+    cartTotal: document.getElementById("cartTotal"),
+    proceedCheckoutBtn: document.getElementById("proceedCheckoutBtn"),
+    whatsappCartBtn: document.getElementById("whatsappCartBtn"),
+
+    wishlistOpenBtn: document.getElementById("wishlistOpenBtn"),
+    closeWishlistBtn: document.getElementById("closeWishlistBtn"),
+    wishlistDrawer: document.getElementById("wishlistDrawer"),
+    wishlistBadge: document.getElementById("wishlistBadge"),
+    drawerWishlistCount: document.getElementById("drawerWishlistCount"),
+    wishlistItemsContainer: document.getElementById("wishlistItemsContainer"),
+
+    quickViewModal: document.getElementById("quickViewModal"),
+    closeQuickViewBtn: document.getElementById("closeQuickViewBtn"),
+    quickViewBody: document.getElementById("quickViewBody"),
+
+    checkoutModal: document.getElementById("checkoutModal"),
+    closeCheckoutBtn: document.getElementById("closeCheckoutBtn"),
+    checkoutFormContainer: document.getElementById("checkoutFormContainer"),
+    checkoutForm: document.getElementById("checkoutForm"),
+    checkoutSummaryBox: document.getElementById("checkoutSummaryBox"),
+    orderSuccessContainer: document.getElementById("orderSuccessContainer"),
+
+    trackOrderModal: document.getElementById("trackOrderModal"),
+    closeTrackOrderBtn: document.getElementById("closeTrackOrderBtn"),
+    trackOrderForm: document.getElementById("trackOrderForm"),
+    trackOrderInput: document.getElementById("trackOrderInput"),
+    trackOrderResult: document.getElementById("trackOrderResult"),
+
+    toastContainer: document.getElementById("toastContainer")
+  };
+
+  function formatPKR(amount) {
+    return "PKR " + Number(amount || 0).toLocaleString("en-PK");
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function showToast(message) {
+    const toast = document.createElement("div");
+    toast.className = "toast";
+    toast.textContent = message;
+    el.toastContainer.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+  }
+
+  function getCurrentUser() {
+    if (!state.currentUserId) return null;
+    return state.users.find((u) => u.id === state.currentUserId) || null;
+  }
+
+  function updateHeaderUserLabel() {
+    const user = getCurrentUser();
+    el.userDashBtnLabel.textContent = user ? user.name.split(" ")[0] : "My Account";
+  }
+
+  // ========================================================================
+  // View Switching (Storefront <-> User Dashboard <-> Admin Dashboard)
+  // ========================================================================
+  function showView(viewName) {
+    state.activeView = viewName;
+    closeAllOverlays();
+
+    el.storefrontView.classList.toggle("hidden", viewName !== "storefront");
+    el.userDashboardView.classList.toggle("hidden", viewName !== "user");
+    el.adminDashboardView.classList.toggle("hidden", viewName !== "admin");
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    if (viewName === "user" && window.BMDashboards) {
+      window.BMDashboards.renderUserDashboard();
+    } else if (viewName === "admin" && window.BMDashboards) {
+      window.BMDashboards.renderAdminDashboard();
+    }
+  }
+
+  // ========================================================================
+  // Render Brands, Categories & Catalog
+  // ========================================================================
+  function renderBrands() {
+    el.brandsStrip.innerHTML = state.brands
+      .map((b) => {
+        const active = state.filters.brand === b.name ? "active" : "";
+        return `
+          <button class="brand-card ${active}" data-brand="${escapeHtml(b.name)}">
+            <strong>${escapeHtml(b.name)}</strong>
+            <span>${escapeHtml(b.tagline || "Original Collection")}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    const currentBrand = state.filters.brand;
+    el.brandSelect.innerHTML =
+      `<option value="All">All Brands</option>` +
+      state.brands
+        .map((b) => `<option value="${escapeHtml(b.name)}">${escapeHtml(b.name)}</option>`)
+        .join("");
+    el.brandSelect.value = currentBrand;
+  }
+
+  function renderCategories() {
+    el.categoriesGrid.innerHTML = state.categories
+      .map((c) => {
+        const active = state.filters.category === c.name ? "active" : "";
+        return `
+          <div class="category-card ${active}" data-cat="${escapeHtml(c.name)}">
+            <img src="${escapeHtml(c.image || "assets/images/stitched-emerald.jpg")}" alt="${escapeHtml(c.name)}" />
+            <div class="category-overlay">
+              <h3>${escapeHtml(c.name)}</h3>
+              <span>${escapeHtml(c.subtitle || "Explore Collection")}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    const allCats = ["All", ...state.categories.map((c) => c.name)];
+    el.categoryPills.innerHTML = allCats
+      .map((catName) => {
+        const active = state.filters.category === catName ? "active" : "";
+        return `<button class="filter-pill ${active}" data-cat="${escapeHtml(catName)}">${escapeHtml(catName)}</button>`;
+      })
+      .join("");
+
+    el.mainNav.querySelectorAll(".nav-link").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.cat === state.filters.category);
+    });
+  }
+
+  function getFilteredProducts() {
+    const { category, brand, priceRange, search, sort, saleOnly } = state.filters;
+    const q = search.trim().toLowerCase();
+
+    let list = state.products.filter((p) => {
+      if (category !== "All" && p.category !== category) return false;
+      if (brand !== "All" && p.brand !== brand) return false;
+      if (priceRange === "under-3000" && p.price >= 3000) return false;
+      if (priceRange === "3000-6000" && (p.price < 3000 || p.price > 6000)) return false;
+      if (priceRange === "above-6000" && p.price <= 6000) return false;
+      if (saleOnly && !(p.oldPrice && p.oldPrice > p.price)) return false;
+      if (q) {
+        const hay = `${p.title} ${p.brand} ${p.category} ${p.subtitle} ${p.description}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (sort === "price-asc") {
+      list = [...list].sort((a, b) => a.price - b.price);
+    } else if (sort === "price-desc") {
+      list = [...list].sort((a, b) => b.price - a.price);
+    } else if (sort === "newest") {
+      list = [...list].reverse();
+    }
+
+    return list;
+  }
+
+  function renderCatalog() {
+    const items = getFilteredProducts();
+
+    const titleParts = [];
+    if (state.filters.brand !== "All") titleParts.push(state.filters.brand);
+    if (state.filters.category !== "All") titleParts.push(state.filters.category);
+    el.catalogTitle.textContent = titleParts.length ? titleParts.join(" — ") : "All Collections";
+    el.catalogCount.textContent = `Showing ${items.length} ${items.length === 1 ? "article" : "articles"}`;
+
+    const activeNotes = [];
+    if (state.filters.category !== "All") activeNotes.push(`Category: ${state.filters.category}`);
+    if (state.filters.brand !== "All") activeNotes.push(`Brand: ${state.filters.brand}`);
+    if (state.filters.priceRange !== "all") activeNotes.push(`Price: ${state.filters.priceRange}`);
+    if (state.filters.saleOnly) activeNotes.push("On Sale");
+    if (state.filters.search.trim()) activeNotes.push(`Search: "${state.filters.search.trim()}"`);
+
+    if (activeNotes.length) {
+      el.activeFiltersBar.classList.remove("hidden");
+      el.activeFilterText.textContent = "Active Filters: " + activeNotes.join("  •  ");
+    } else {
+      el.activeFiltersBar.classList.add("hidden");
+    }
+
+    if (!items.length) {
+      el.productGrid.innerHTML = `
+        <div class="empty-state">
+          <h3>No matching articles found</h3>
+          <p>Try clearing your filters or searching for another brand or category.</p>
+          <button class="btn btn-primary" id="emptyResetBtn">Show All Products</button>
+        </div>
+      `;
+      const emptyBtn = document.getElementById("emptyResetBtn");
+      if (emptyBtn) emptyBtn.addEventListener("click", resetFilters);
+      return;
+    }
+
+    el.productGrid.innerHTML = items
+      .map((p) => {
+        const isSaved = state.wishlist.includes(p.id);
+        const isOnSale = p.oldPrice && p.oldPrice > p.price;
+        const discountPct = isOnSale ? Math.round(((p.oldPrice - p.price) / p.oldPrice) * 100) : 0;
+
+        return `
+          <article class="product-card" data-id="${escapeHtml(p.id)}">
+            <div class="product-media" data-action="quickview" data-id="${escapeHtml(p.id)}">
+              <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" loading="lazy" />
+              <div class="product-badges">
+                <span class="p-badge brand">${escapeHtml(p.brand)}</span>
+                ${isOnSale ? `<span class="p-badge sale">-${discountPct}% OFF</span>` : ""}
+                ${!isOnSale && p.badge ? `<span class="p-badge tag">${escapeHtml(p.badge)}</span>` : ""}
+              </div>
+              <button class="wishlist-card-btn ${isSaved ? "saved" : ""}" data-action="wishlist" data-id="${escapeHtml(p.id)}" aria-label="Save to wishlist">
+                ${isSaved ? "♥" : "♡"}
+              </button>
+            </div>
+            <div class="product-body">
+              <span class="product-cat-line">${escapeHtml(p.category)}</span>
+              <h3 class="product-title" data-action="quickview" data-id="${escapeHtml(p.id)}">${escapeHtml(p.title)}</h3>
+              <p class="product-sub">${escapeHtml(p.subtitle)}</p>
+              <div class="product-price-row">
+                <span class="price-now">${formatPKR(p.price)}</span>
+                ${isOnSale ? `<span class="price-old">${formatPKR(p.oldPrice)}</span>` : ""}
+              </div>
+              <div class="product-card-actions">
+                <button class="btn btn-primary btn-sm" data-action="add" data-id="${escapeHtml(p.id)}">Add to Bag</button>
+                <button class="quick-view-icon-btn" data-action="quickview" data-id="${escapeHtml(p.id)}">View</button>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  function setCategoryFilter(cat, shouldScroll = false) {
+    if (state.activeView !== "storefront") showView("storefront");
+    state.filters.category = cat;
+    renderCategories();
+    renderCatalog();
+    if (shouldScroll) {
+      document.getElementById("catalog").scrollIntoView({ behavior: "smooth" });
+    }
+  }
+
+  function setBrandFilter(brand, shouldScroll = false) {
+    if (state.activeView !== "storefront") showView("storefront");
+    state.filters.brand = state.filters.brand === brand && brand !== "All" ? "All" : brand;
+    renderBrands();
+    renderCatalog();
+    if (shouldScroll) {
+      document.getElementById("catalog").scrollIntoView({ behavior: "smooth" });
+    }
+  }
+
+  function resetFilters() {
+    state.filters = {
+      category: "All",
+      brand: "All",
+      priceRange: "all",
+      search: "",
+      sort: "featured",
+      saleOnly: false
+    };
+    el.headerSearchInput.value = "";
+    el.priceRangeSelect.value = "all";
+    el.sortSelect.value = "featured";
+    el.saleOnlyToggle.checked = false;
+    renderBrands();
+    renderCategories();
+    renderCatalog();
+  }
+
+  // ========================================================================
+  // Cart & Wishlist Logic
+  // ========================================================================
+  function addToCart(productId, size = null, qty = 1) {
+    const product = state.products.find((p) => p.id === productId);
+    if (!product) return;
+
+    const chosenSize = size || (product.sizes && product.sizes[0]) || "Free Size";
+    const existing = state.cart.find((item) => item.id === productId && item.size === chosenSize);
+
+    if (existing) {
+      existing.qty += qty;
+    } else {
+      state.cart.push({
+        id: product.id,
+        title: product.title,
+        brand: product.brand,
+        price: product.price,
+        image: product.image,
+        size: chosenSize,
+        qty
+      });
+    }
+
+    saveToStorage(STORAGE_KEYS.CART, state.cart);
+    renderCart();
+    showToast(`Added "${product.title}" (${chosenSize}) to bag`);
+  }
+
+  function updateCartQty(index, delta) {
+    const item = state.cart[index];
+    if (!item) return;
+    item.qty += delta;
+    if (item.qty <= 0) state.cart.splice(index, 1);
+    saveToStorage(STORAGE_KEYS.CART, state.cart);
+    renderCart();
+  }
+
+  function removeCartItem(index) {
+    state.cart.splice(index, 1);
+    saveToStorage(STORAGE_KEYS.CART, state.cart);
+    renderCart();
+  }
+
+  function getCartTotals() {
+    const subtotal = state.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+    const discount = state.promoApplied ? Math.round(subtotal * 0.1) : 0;
+    const afterDiscount = subtotal - discount;
+    const shipping = subtotal === 0 || afterDiscount >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
+    const total = afterDiscount + shipping;
+    return { subtotal, discount, shipping, total };
+  }
+
+  function renderCart() {
+    const totalQty = state.cart.reduce((sum, i) => sum + i.qty, 0);
+    el.cartBadge.textContent = totalQty;
+    el.drawerCartCount.textContent = totalQty;
+
+    const { subtotal, discount, shipping, total } = getCartTotals();
+
+    const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - (subtotal - discount));
+    const pct = Math.min(100, Math.round(((subtotal - discount) / FREE_SHIPPING_THRESHOLD) * 100));
+    el.shippingProgressBar.style.width = `${pct}%`;
+    el.shippingProgressText.innerHTML =
+      remaining === 0 && subtotal > 0
+        ? "<strong>Unlocked!</strong> You get Free Nationwide Delivery."
+        : `Add <strong>${formatPKR(remaining)}</strong> more for Free Nationwide Delivery`;
+
+    if (!state.cart.length) {
+      el.cartItemsContainer.innerHTML = `
+        <div class="empty-state" style="padding: 2.5rem 1rem;">
+          <h3>Your bag is empty</h3>
+          <p>Explore Khaadi, Zellbury, Sapphire &amp; more to fill your bag.</p>
+        </div>
+      `;
+      el.cartFooter.classList.add("hidden");
+      return;
+    }
+
+    el.cartFooter.classList.remove("hidden");
+    el.cartItemsContainer.innerHTML = state.cart
+      .map(
+        (item, idx) => `
+      <div class="cart-item">
+        <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" />
+        <div>
+          <div class="cart-item-top">
+            <span class="cart-item-brand">${escapeHtml(item.brand)}</span>
+            <button class="remove-item-btn" data-cart-remove="${idx}">Remove</button>
+          </div>
+          <div class="cart-item-title">${escapeHtml(item.title)}</div>
+          <div class="cart-item-meta">Size: ${escapeHtml(item.size)} • ${formatPKR(item.price)}</div>
+          <div class="cart-item-bottom">
+            <div class="qty-stepper">
+              <button data-cart-dec="${idx}" aria-label="Decrease quantity">−</button>
+              <span>${item.qty}</span>
+              <button data-cart-inc="${idx}" aria-label="Increase quantity">+</button>
+            </div>
+            <strong>${formatPKR(item.price * item.qty)}</strong>
+          </div>
+        </div>
+      </div>
+    `
+      )
+      .join("");
+
+    el.cartSubtotal.textContent = formatPKR(subtotal);
+    if (discount > 0) {
+      el.discountLine.classList.remove("hidden");
+      el.cartDiscount.textContent = "- " + formatPKR(discount);
+    } else {
+      el.discountLine.classList.add("hidden");
+    }
+    el.cartShipping.textContent = shipping === 0 ? "FREE" : formatPKR(shipping);
+    el.cartTotal.textContent = formatPKR(total);
+  }
+
+  function toggleWishlist(productId) {
+    const idx = state.wishlist.indexOf(productId);
+    if (idx === -1) {
+      state.wishlist.push(productId);
+      showToast("Saved to Wishlist");
+    } else {
+      state.wishlist.splice(idx, 1);
+      showToast("Removed from Wishlist");
+    }
+    saveToStorage(STORAGE_KEYS.WISHLIST, state.wishlist);
+    renderWishlist();
+    renderCatalog();
+    if (state.activeView === "user" && window.BMDashboards) {
+      window.BMDashboards.renderUserDashboard();
+    }
+  }
+
+  function renderWishlist() {
+    el.wishlistBadge.textContent = state.wishlist.length;
+    el.drawerWishlistCount.textContent = state.wishlist.length;
+
+    const savedProducts = state.products.filter((p) => state.wishlist.includes(p.id));
+    if (!savedProducts.length) {
+      el.wishlistItemsContainer.innerHTML = `
+        <div class="empty-state" style="padding: 2.5rem 1rem;">
+          <h3>No saved favorites yet</h3>
+          <p>Tap the heart icon on any suit, stole or jewelry piece to save it here.</p>
+        </div>
+      `;
+      return;
+    }
+
+    el.wishlistItemsContainer.innerHTML = savedProducts
+      .map(
+        (p) => `
+      <div class="cart-item">
+        <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+        <div>
+          <div class="cart-item-top">
+            <span class="cart-item-brand">${escapeHtml(p.brand)}</span>
+            <button class="remove-item-btn" data-wish-remove="${escapeHtml(p.id)}">Remove</button>
+          </div>
+          <div class="cart-item-title">${escapeHtml(p.title)}</div>
+          <div class="cart-item-meta">${formatPKR(p.price)}</div>
+          <button class="btn btn-primary btn-sm" data-wish-move="${escapeHtml(p.id)}">Move to Bag</button>
+        </div>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  // ========================================================================
+  // Quick View Modal (with Size & Quantity Stepper)
+  // ========================================================================
+  function openQuickView(productId) {
+    const p = state.products.find((item) => item.id === productId);
+    if (!p) return;
+
+    state.quickViewProductId = p.id;
+    const sizes = p.sizes && p.sizes.length ? p.sizes : ["Free Size"];
+    state.quickViewSelectedSize = sizes[0];
+    state.quickViewQty = 1;
+    const isOnSale = p.oldPrice && p.oldPrice > p.price;
+
+    el.quickViewBody.innerHTML = `
+      <div class="quickview-image">
+        <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+      </div>
+      <div class="quickview-info">
+        <span class="eyebrow">${escapeHtml(p.brand)} • ${escapeHtml(p.category)}</span>
+        <h2>${escapeHtml(p.title)}</h2>
+        <p class="product-sub">${escapeHtml(p.subtitle)}</p>
+
+        <div class="quickview-price">
+          <span class="price-now">${formatPKR(p.price)}</span>
+          ${isOnSale ? `<span class="price-old">${formatPKR(p.oldPrice)}</span>` : ""}
+        </div>
+
+        <p style="font-size: 0.9rem; color: var(--ink-secondary); margin-bottom: 1rem;">
+          ${escapeHtml(p.description || "Original branded fashion article curated by BM Collection.")}
+        </p>
+
+        <div class="size-picker">
+          <label>Select Size / Option:</label>
+          <div class="size-options" id="qvSizeOptions">
+            ${sizes
+              .map(
+                (sz, i) => `
+              <button type="button" class="size-btn ${i === 0 ? "active" : ""}" data-size="${escapeHtml(sz)}">${escapeHtml(sz)}</button>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:0.85rem; margin-bottom:1rem;">
+          <span style="font-size:0.82rem; font-weight:600;">Quantity:</span>
+          <div class="qty-stepper">
+            <button type="button" id="qvQtyDec">−</button>
+            <span id="qvQtyVal">1</span>
+            <button type="button" id="qvQtyInc">+</button>
+          </div>
+        </div>
+
+        <div class="quickview-actions">
+          <button class="btn btn-primary btn-block" id="qvAddToBagBtn">Add to Shopping Bag</button>
+          <button class="btn btn-whatsapp btn-block" id="qvWhatsAppBtn">Order Instantly via WhatsApp</button>
+        </div>
+      </div>
+    `;
+
+    el.quickViewBody.querySelectorAll(".size-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        el.quickViewBody.querySelectorAll(".size-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.quickViewSelectedSize = btn.dataset.size;
+      });
+    });
+
+    const qtyVal = document.getElementById("qvQtyVal");
+    document.getElementById("qvQtyDec").addEventListener("click", () => {
+      state.quickViewQty = Math.max(1, state.quickViewQty - 1);
+      qtyVal.textContent = state.quickViewQty;
+    });
+    document.getElementById("qvQtyInc").addEventListener("click", () => {
+      state.quickViewQty += 1;
+      qtyVal.textContent = state.quickViewQty;
+    });
+
+    document.getElementById("qvAddToBagBtn").addEventListener("click", () => {
+      addToCart(p.id, state.quickViewSelectedSize, state.quickViewQty);
+      closeAllOverlays();
+      openOverlay(el.cartDrawer);
+    });
+
+    document.getElementById("qvWhatsAppBtn").addEventListener("click", () => {
+      const msg = `Assalam-o-Alaikum BM Collection! I want to order:\n• Brand: ${p.brand}\n• Item: ${p.title}\n• Size: ${state.quickViewSelectedSize}\n• Qty: ${state.quickViewQty}\n• Total: ${formatPKR(p.price * state.quickViewQty)}`;
+      window.open(`https://wa.me/${window.BM_DEFAULTS.whatsappNumber}?text=${encodeURIComponent(msg)}`, "_blank");
+    });
+
+    openOverlay(el.quickViewModal);
+  }
+
+  // ========================================================================
+  // COD Checkout & Order Confirmation (Auto-fills from Logged-in User)
+  // ========================================================================
+  function openCheckout() {
+    if (!state.cart.length) {
+      showToast("Your shopping bag is empty");
+      return;
+    }
+
+    const user = getCurrentUser();
+    if (user) {
+      if (!document.getElementById("custName").value) document.getElementById("custName").value = user.name || "";
+      if (!document.getElementById("custPhone").value) document.getElementById("custPhone").value = user.phone || "";
+      if (user.city && document.getElementById("custCity").querySelector(`option[value="${user.city}"]`)) {
+        document.getElementById("custCity").value = user.city;
+      }
+      if (!document.getElementById("custAddress").value) document.getElementById("custAddress").value = user.address || "";
+    }
+
+    const { subtotal, discount, shipping, total } = getCartTotals();
+    el.checkoutSummaryBox.innerHTML = `
+      <div class="summary-line"><span>Items (${state.cart.reduce((s, i) => s + i.qty, 0)})</span><strong>${formatPKR(subtotal)}</strong></div>
+      ${discount ? `<div class="summary-line discount"><span>Promo (BM10)</span><strong>- ${formatPKR(discount)}</strong></div>` : ""}
+      <div class="summary-line"><span>Nationwide Delivery</span><strong>${shipping === 0 ? "FREE" : formatPKR(shipping)}</strong></div>
+      <div class="summary-line total" style="margin-top:0.4rem;"><span>Total Payable</span><strong>${formatPKR(total)}</strong></div>
+    `;
+    el.checkoutFormContainer.classList.remove("hidden");
+    el.orderSuccessContainer.classList.add("hidden");
+    openOverlay(el.checkoutModal);
+  }
+
+  async function handlePlaceOrder(e) {
+    e.preventDefault();
+    const { total } = getCartTotals();
+    const orderId = "BM-" + Math.floor(100000 + Math.random() * 900000);
+    const user = getCurrentUser();
+
+    const newOrder = {
+      orderId,
+      userId: user ? user.id : null,
+      userEmail: user ? user.email : null,
+      date: new Date().toLocaleString("en-PK"),
+      customer: document.getElementById("custName").value.trim(),
+      phone: document.getElementById("custPhone").value.trim(),
+      city: document.getElementById("custCity").value,
+      payment: document.getElementById("custPayment").value,
+      address: document.getElementById("custAddress").value.trim(),
+      notes: document.getElementById("custNotes").value.trim(),
+      items: [...state.cart],
+      total,
+      status: "Pending Confirmation"
+    };
+
+    if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+      try {
+        await window.BMFirebase.createOrder(newOrder);
+      } catch (err) {
+        console.error("Firestore order error:", err);
+        showToast("Cloud sync warning — order saved locally");
+      }
+    }
+
+    if (!state.orders.some((o) => o.orderId === orderId)) {
+      state.orders.unshift(newOrder);
+    }
+    saveToStorage(STORAGE_KEYS.ORDERS, state.orders);
+
+    const waSummary = newOrder.items
+      .map((i) => `- ${i.brand} | ${i.title} (${i.size}) x${i.qty} = ${formatPKR(i.price * i.qty)}`)
+      .join("\n");
+    const waText = `Assalam-o-Alaikum BM Collection! New Order *${orderId}*\nName: ${newOrder.customer}\nPhone: ${newOrder.phone}\nCity: ${newOrder.city}\nAddress: ${newOrder.address}\nPayment: ${newOrder.payment}\n\nItems:\n${waSummary}\n\nTotal: ${formatPKR(total)}`;
+
+    state.cart = [];
+    state.promoApplied = false;
+    saveToStorage(STORAGE_KEYS.CART, state.cart);
+    renderCart();
+
+    el.checkoutFormContainer.classList.add("hidden");
+    el.orderSuccessContainer.classList.remove("hidden");
+    el.orderSuccessContainer.innerHTML = `
+      <div class="success-icon">✓</div>
+      <span class="eyebrow">Order Confirmed</span>
+      <h2>Thank You, ${escapeHtml(newOrder.customer)}!</h2>
+      <p style="margin: 0.6rem 0 1.1rem; color: var(--ink-secondary);">
+        Your order <strong>${orderId}</strong> for <strong>${formatPKR(total)}</strong> (${escapeHtml(newOrder.payment)}) has been recorded for delivery to <strong>${escapeHtml(newOrder.city)}</strong>.
+      </p>
+      <div style="display:flex; flex-direction:column; gap:0.65rem; max-width:340px; margin:0 auto;">
+        <a class="btn btn-whatsapp" target="_blank" rel="noopener" href="https://wa.me/${window.BM_DEFAULTS.whatsappNumber}?text=${encodeURIComponent(waText)}">Send Order Receipt on WhatsApp</a>
+        <button class="btn btn-primary" id="viewMyOrdersAfterBtn">View in My Dashboard</button>
+        <button class="btn btn-outline" id="doneOrderBtn">Continue Shopping</button>
+      </div>
+    `;
+
+    document.getElementById("viewMyOrdersAfterBtn").addEventListener("click", () => {
+      el.checkoutForm.reset();
+      showView("user");
+    });
+
+    document.getElementById("doneOrderBtn").addEventListener("click", () => {
+      el.checkoutForm.reset();
+      closeAllOverlays();
+    });
+  }
+
+  // ========================================================================
+  // Track Order Modal
+  // ========================================================================
+  async function handleTrackOrder(e) {
+    e.preventDefault();
+    const query = el.trackOrderInput.value.trim().toUpperCase();
+    let order = state.orders.find((o) => o.orderId.toUpperCase() === query);
+
+    if (!order && window.BMFirebase && window.BMFirebase.isEnabled()) {
+      try {
+        order = await window.BMFirebase.findOrderById(query);
+      } catch (err) {
+        console.warn("Order lookup error:", err);
+      }
+    }
+
+    if (!order) {
+      el.trackOrderResult.innerHTML = `
+        <div class="active-filters-bar" style="margin-bottom:0;">
+          <span>No order found with ID <strong>${escapeHtml(query)}</strong>. Place an order first or check your Order ID.</span>
+        </div>
+      `;
+      return;
+    }
+
+    const statusClass = order.status.toLowerCase().split(" ")[0];
+    el.trackOrderResult.innerHTML = `
+      <div class="checkout-summary-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+          <strong>Order ${escapeHtml(order.orderId)}</strong>
+          <span class="status-pill ${escapeHtml(statusClass)}">${escapeHtml(order.status)}</span>
+        </div>
+        <div style="font-size:0.84rem; color:var(--ink-secondary);">
+          <div>Customer: <strong>${escapeHtml(order.customer)}</strong> (${escapeHtml(order.city)})</div>
+          <div>Payment: ${escapeHtml(order.payment)} • Total: <strong>${formatPKR(order.total)}</strong></div>
+          <div>Placed on: ${escapeHtml(order.date)}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  // ========================================================================
+  // Overlay Management
+  // ========================================================================
+  function closeAllOverlays() {
+    el.backdrop.classList.add("hidden");
+    el.cartDrawer.classList.add("hidden");
+    el.wishlistDrawer.classList.add("hidden");
+    el.quickViewModal.classList.add("hidden");
+    el.checkoutModal.classList.add("hidden");
+    el.trackOrderModal.classList.add("hidden");
+    document.body.style.overflow = "";
+  }
+
+  function openOverlay(target) {
+    closeAllOverlays();
+    el.backdrop.classList.remove("hidden");
+    target.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+  }
+
+  // ========================================================================
+  // Event Wiring
+  // ========================================================================
+  function bindEvents() {
+    el.mobileMenuBtn.addEventListener("click", () => el.mainNav.classList.toggle("open"));
+
+    el.logoReset.addEventListener("click", () => {
+      showView("storefront");
+      resetFilters();
+    });
+
+    document.querySelectorAll("[data-back-store]").forEach((btn) => {
+      btn.addEventListener("click", () => showView("storefront"));
+    });
+
+    el.userDashOpenBtn.addEventListener("click", () => showView("user"));
+    el.footerUserBtn.addEventListener("click", () => showView("user"));
+    el.adminDashOpenBtn.addEventListener("click", () => showView("admin"));
+    el.footerAdminBtn.addEventListener("click", () => showView("admin"));
+
+    el.trackOrderOpenBtn.addEventListener("click", () => {
+      el.trackOrderResult.innerHTML = "";
+      openOverlay(el.trackOrderModal);
+    });
+    el.footerTrackBtn.addEventListener("click", () => {
+      el.trackOrderResult.innerHTML = "";
+      openOverlay(el.trackOrderModal);
+    });
+    el.closeTrackOrderBtn.addEventListener("click", closeAllOverlays);
+    el.trackOrderForm.addEventListener("submit", handleTrackOrder);
+
+    el.mainNav.addEventListener("click", (e) => {
+      const actionBtn = e.target.closest("[data-mobile-action]");
+      if (actionBtn) {
+        el.mainNav.classList.remove("open");
+        const act = actionBtn.dataset.mobileAction;
+        if (act === "track") {
+          el.trackOrderResult.innerHTML = "";
+          openOverlay(el.trackOrderModal);
+        } else if (act === "user") {
+          showView("user");
+        } else if (act === "admin") {
+          showView("admin");
+        }
+        return;
+      }
+      const btn = e.target.closest(".nav-link");
+      if (!btn || !btn.dataset.cat) return;
+      el.mainNav.classList.remove("open");
+      setCategoryFilter(btn.dataset.cat, true);
+    });
+
+    el.searchToggleBtn.addEventListener("click", () => {
+      el.searchDrawer.classList.toggle("open");
+      if (el.searchDrawer.classList.contains("open")) el.headerSearchInput.focus();
+    });
+    el.headerSearchInput.addEventListener("input", (e) => {
+      if (state.activeView !== "storefront") showView("storefront");
+      state.filters.search = e.target.value;
+      renderCatalog();
+    });
+    el.clearSearchBtn.addEventListener("click", () => {
+      state.filters.search = "";
+      el.headerSearchInput.value = "";
+      renderCatalog();
+    });
+
+    el.brandsStrip.addEventListener("click", (e) => {
+      const card = e.target.closest(".brand-card");
+      if (card) setBrandFilter(card.dataset.brand, true);
+    });
+
+    el.categoriesGrid.addEventListener("click", (e) => {
+      const card = e.target.closest(".category-card");
+      if (card) setCategoryFilter(card.dataset.cat, true);
+    });
+    el.categoryPills.addEventListener("click", (e) => {
+      const pill = e.target.closest(".filter-pill");
+      if (pill) setCategoryFilter(pill.dataset.cat, false);
+    });
+
+    el.brandSelect.addEventListener("change", (e) => {
+      state.filters.brand = e.target.value;
+      renderBrands();
+      renderCatalog();
+    });
+    el.priceRangeSelect.addEventListener("change", (e) => {
+      state.filters.priceRange = e.target.value;
+      renderCatalog();
+    });
+    el.sortSelect.addEventListener("change", (e) => {
+      state.filters.sort = e.target.value;
+      renderCatalog();
+    });
+    el.saleOnlyToggle.addEventListener("change", (e) => {
+      state.filters.saleOnly = e.target.checked;
+      renderCatalog();
+    });
+    el.clearFiltersBtn.addEventListener("click", resetFilters);
+    el.resetAllFiltersTop.addEventListener("click", () => {
+      resetFilters();
+      document.getElementById("catalog").scrollIntoView({ behavior: "smooth" });
+    });
+
+    document.querySelectorAll("[data-footer-cat]").forEach((link) => {
+      link.addEventListener("click", () => setCategoryFilter(link.dataset.footerCat, true));
+    });
+    document.querySelectorAll("[data-footer-brand]").forEach((link) => {
+      link.addEventListener("click", () => {
+        if (state.activeView !== "storefront") showView("storefront");
+        state.filters.brand = link.dataset.footerBrand;
+        renderBrands();
+        renderCatalog();
+      });
+    });
+
+    el.productGrid.addEventListener("click", (e) => {
+      const target = e.target.closest("[data-action]");
+      if (!target) return;
+      const { action, id } = target.dataset;
+      if (action === "add") addToCart(id);
+      if (action === "quickview") openQuickView(id);
+      if (action === "wishlist") toggleWishlist(id);
+    });
+
+    el.cartOpenBtn.addEventListener("click", () => openOverlay(el.cartDrawer));
+    el.closeCartBtn.addEventListener("click", closeAllOverlays);
+    el.cartItemsContainer.addEventListener("click", (e) => {
+      const inc = e.target.closest("[data-cart-inc]");
+      const dec = e.target.closest("[data-cart-dec]");
+      const rem = e.target.closest("[data-cart-remove]");
+      if (inc) updateCartQty(Number(inc.dataset.cartInc), 1);
+      if (dec) updateCartQty(Number(dec.dataset.cartDec), -1);
+      if (rem) removeCartItem(Number(rem.dataset.cartRemove));
+    });
+    el.applyPromoBtn.addEventListener("click", () => {
+      const code = el.promoCodeInput.value.trim().toUpperCase();
+      if (code === "BM10") {
+        state.promoApplied = true;
+        renderCart();
+        showToast("Promo code BM10 applied (10% OFF)!");
+      } else {
+        showToast("Invalid code — try BM10 for 10% off");
+      }
+    });
+    el.proceedCheckoutBtn.addEventListener("click", openCheckout);
+    el.whatsappCartBtn.addEventListener("click", () => {
+      if (!state.cart.length) return;
+      const { total } = getCartTotals();
+      const lines = state.cart
+        .map((i) => `• ${i.brand} — ${i.title} (${i.size}) x${i.qty} = ${formatPKR(i.price * i.qty)}`)
+        .join("\n");
+      const msg = `Assalam-o-Alaikum BM Collection! I would like to order:\n\n${lines}\n\nEstimated Total: ${formatPKR(total)}`;
+      window.open(`https://wa.me/${window.BM_DEFAULTS.whatsappNumber}?text=${encodeURIComponent(msg)}`, "_blank");
+    });
+
+    el.wishlistOpenBtn.addEventListener("click", () => openOverlay(el.wishlistDrawer));
+    el.closeWishlistBtn.addEventListener("click", closeAllOverlays);
+    el.wishlistItemsContainer.addEventListener("click", (e) => {
+      const move = e.target.closest("[data-wish-move]");
+      const rem = e.target.closest("[data-wish-remove]");
+      if (move) {
+        addToCart(move.dataset.wishMove);
+        toggleWishlist(move.dataset.wishMove);
+      }
+      if (rem) toggleWishlist(rem.dataset.wishRemove);
+    });
+
+    el.backdrop.addEventListener("click", closeAllOverlays);
+    el.closeQuickViewBtn.addEventListener("click", closeAllOverlays);
+    el.closeCheckoutBtn.addEventListener("click", closeAllOverlays);
+    el.checkoutForm.addEventListener("submit", handlePlaceOrder);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeAllOverlays();
+    });
+  }
+
+  async function initFirebaseSync() {
+    if (!window.BMFirebase || !window.BMFirebase.isEnabled()) return;
+
+    try {
+      await window.BMFirebase.seedDefaultsIfEmpty(false);
+
+      window.BMFirebase.subscribeAll({
+        onProducts: (list) => {
+          if (list.length) {
+            state.products = list;
+            saveToStorage(STORAGE_KEYS.PRODUCTS, list);
+            renderCatalog();
+            if (state.activeView === "admin" && window.BMDashboards) {
+              window.BMDashboards.renderAdminDashboard();
+            }
+          }
+        },
+        onBrands: (list) => {
+          if (list.length) {
+            state.brands = list;
+            saveToStorage(STORAGE_KEYS.BRANDS, list);
+            renderBrands();
+            if (state.activeView === "admin" && window.BMDashboards) {
+              window.BMDashboards.renderAdminDashboard();
+            }
+          }
+        },
+        onCategories: (list) => {
+          if (list.length) {
+            state.categories = list;
+            saveToStorage(STORAGE_KEYS.CATEGORIES, list);
+            renderCategories();
+            if (state.activeView === "admin" && window.BMDashboards) {
+              window.BMDashboards.renderAdminDashboard();
+            }
+          }
+        },
+        onOrders: (list) => {
+          state.orders = list;
+          saveToStorage(STORAGE_KEYS.ORDERS, list);
+          if (state.activeView === "user" && window.BMDashboards) {
+            window.BMDashboards.renderUserDashboard();
+          } else if (state.activeView === "admin" && window.BMDashboards) {
+            window.BMDashboards.renderAdminDashboard();
+          }
+        },
+        onUsers: (list) => {
+          if (list.length) {
+            state.users = list;
+            saveToStorage(STORAGE_KEYS.USERS, list);
+            if (state.activeView === "admin" && window.BMDashboards) {
+              window.BMDashboards.renderAdminDashboard();
+            }
+          }
+        }
+      });
+
+      window.BMFirebase.onAuthChange((profile) => {
+        if (profile) {
+          const idx = state.users.findIndex((u) => u.id === profile.id);
+          if (idx === -1) state.users.push(profile);
+          else state.users[idx] = { ...state.users[idx], ...profile };
+          state.currentUserId = profile.id;
+        } else {
+          state.currentUserId = null;
+        }
+        saveToStorage(STORAGE_KEYS.USERS, state.users);
+        saveToStorage(STORAGE_KEYS.CURRENT_USER, state.currentUserId);
+        updateHeaderUserLabel();
+        if (state.activeView === "user" && window.BMDashboards) {
+          window.BMDashboards.renderUserDashboard();
+        }
+      });
+    } catch (err) {
+      console.error("Firebase sync error:", err);
+    }
+  }
+
+  function init() {
+    renderBrands();
+    renderCategories();
+    renderCatalog();
+    renderCart();
+    renderWishlist();
+    updateHeaderUserLabel();
+    bindEvents();
+    initFirebaseSync();
+  }
+
+  // Export clean API for dashboards.js
+  window.BMStore = {
+    STORAGE_KEYS,
+    state,
+    loadFromStorage,
+    saveToStorage,
+    formatPKR,
+    escapeHtml,
+    showToast,
+    getCurrentUser,
+    updateHeaderUserLabel,
+    showView,
+    renderBrands,
+    renderCategories,
+    renderCatalog,
+    renderWishlist,
+    addToCart,
+    toggleWishlist
+  };
+
+  init();
+})();
