@@ -183,7 +183,7 @@
           (p) => `
         <article class="product-card">
           <div class="product-media">
-            <img src="${S.escapeHtml(p.image)}" alt="${S.escapeHtml(p.title)}" />
+            <img src="${S.escapeHtml(S.sanitizeImageUrl(p.image))}" alt="${S.escapeHtml(p.title)}" />
           </div>
           <div class="product-body">
             <span class="product-cat-line">${S.escapeHtml(p.brand)}</span>
@@ -217,17 +217,22 @@
     return Boolean(window.BMFirebase && window.BMFirebase.isEnabled() && window.BMFirebase.isAdminUser());
   }
 
-  function sanitizeImageUrl(url) {
-    const clean = String(url || "").trim();
-    if (
-      clean.startsWith("https://") ||
-      clean.startsWith("http://") ||
-      clean.startsWith("assets/") ||
-      clean.startsWith("data:image/")
-    ) {
-      return clean;
+  function verifyOrderAgainstCatalog(order) {
+    if (!order || !Array.isArray(order.items) || !order.items.length) {
+      return { valid: false, expectedTotal: 0 };
     }
-    return "assets/images/stitched-emerald.jpg";
+    let subtotal = 0;
+    for (const item of order.items) {
+      const prod = S.state.products.find((p) => p.id === item.id);
+      if (!prod) return { valid: false, expectedTotal: null };
+      const qty = Math.max(1, Math.floor(Number(item.qty) || 1));
+      subtotal += Number(prod.price) * qty;
+    }
+    const discount = order.promoApplied ? Math.round(subtotal * 0.1) : 0;
+    const afterDiscount = subtotal - discount;
+    const shipping = afterDiscount >= S.FREE_SHIPPING_THRESHOLD ? 0 : S.STANDARD_SHIPPING_FEE;
+    const expectedTotal = afterDiscount + shipping;
+    return { valid: Number(order.total) === expectedTotal, expectedTotal };
   }
 
   function switchAdminTab(tabName) {
@@ -347,7 +352,7 @@
       .map(
         (p) => `
       <div class="inv-row">
-        <img src="${S.escapeHtml(p.image)}" alt="${S.escapeHtml(p.title)}" />
+        <img src="${S.escapeHtml(S.sanitizeImageUrl(p.image))}" alt="${S.escapeHtml(p.title)}" />
         <div>
           <strong>${S.escapeHtml(p.title)}</strong>
           <div style="font-size:0.78rem; color:var(--ink-muted);">${S.escapeHtml(p.brand)} • ${S.escapeHtml(p.category)} • ${S.escapeHtml(p.subtitle)}</div>
@@ -376,12 +381,17 @@
       .map((o) => {
         const cls = getStatusClass(o.status);
         const itemsSummary = o.items.map((i) => `${i.brand} ${i.title} (${i.size}) x${i.qty}`).join(" | ");
+        const check = verifyOrderAgainstCatalog(o);
+        const priceBadge = check.valid
+          ? `<span class="status-pill delivered">✓ Price Verified</span>`
+          : `<span class="status-pill cancelled">⚠ ${check.expectedTotal !== null ? "Expected " + S.formatPKR(check.expectedTotal) : "Unknown Item"}</span>`;
         return `
           <div class="order-row">
             <div style="flex:1; min-width:250px;">
               <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
                 <strong>${S.escapeHtml(o.orderId)} — ${S.escapeHtml(o.customer)}</strong>
                 <span class="status-pill ${cls}">${S.escapeHtml(o.status)}</span>
+                ${priceBadge}
               </div>
               <div style="font-size:0.8rem; color:var(--ink-secondary); margin-top:0.2rem;">
                 ${S.escapeHtml(o.phone)} • ${S.escapeHtml(o.city)} • ${S.escapeHtml(o.address)}
@@ -545,7 +555,7 @@
         .map((s) => s.trim())
         .filter(Boolean),
       badge: el.prodBadge.value,
-      image: sanitizeImageUrl(el.prodImageUrl.value),
+      image: S.sanitizeImageUrl(el.prodImageUrl.value),
       description: el.prodDesc.value.trim()
     };
 
@@ -595,8 +605,8 @@
           if (profile) {
             if (!S.state.users.some((u) => u.id === profile.id)) S.state.users.push(profile);
             S.state.currentUserId = profile.id;
-            S.saveToStorage(S.STORAGE_KEYS.USERS, S.state.users);
-            S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, profile.id);
+            S.savePrivateToStorage(S.STORAGE_KEYS.USERS, S.state.users);
+            S.savePrivateToStorage(S.STORAGE_KEYS.CURRENT_USER, profile.id);
             el.userLoginForm.reset();
             S.showToast(`Welcome back, ${profile.name}!`);
             renderUserDashboard();
@@ -617,7 +627,7 @@
         return;
       }
       S.state.currentUserId = user.id;
-      S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, user.id);
+      S.savePrivateToStorage(S.STORAGE_KEYS.CURRENT_USER, user.id);
       el.userLoginForm.reset();
       S.showToast(`Welcome back, ${user.name}!`);
       renderUserDashboard();
@@ -637,8 +647,8 @@
           if (profile) {
             S.state.users.push(profile);
             S.state.currentUserId = profile.id;
-            S.saveToStorage(S.STORAGE_KEYS.USERS, S.state.users);
-            S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, profile.id);
+            S.savePrivateToStorage(S.STORAGE_KEYS.USERS, S.state.users);
+            S.savePrivateToStorage(S.STORAGE_KEYS.CURRENT_USER, profile.id);
             el.userRegisterForm.reset();
             S.showToast(`Account created in Firebase! Welcome, ${profile.name}`);
             renderUserDashboard();
@@ -665,8 +675,8 @@
       };
       S.state.users.push(newUser);
       S.state.currentUserId = newUser.id;
-      S.saveToStorage(S.STORAGE_KEYS.USERS, S.state.users);
-      S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, newUser.id);
+      S.savePrivateToStorage(S.STORAGE_KEYS.USERS, S.state.users);
+      S.savePrivateToStorage(S.STORAGE_KEYS.CURRENT_USER, newUser.id);
       el.userRegisterForm.reset();
       S.showToast(`Welcome to BM Collection, ${newUser.name}!`);
       renderUserDashboard();
@@ -677,7 +687,7 @@
         try { await window.BMFirebase.logoutUser(); } catch {}
       }
       S.state.currentUserId = null;
-      S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, null);
+      S.savePrivateToStorage(S.STORAGE_KEYS.CURRENT_USER, null);
       S.showToast("Signed out");
       renderUserDashboard();
     });
@@ -724,7 +734,7 @@
         }
       }
 
-      S.saveToStorage(S.STORAGE_KEYS.USERS, S.state.users);
+      S.savePrivateToStorage(S.STORAGE_KEYS.USERS, S.state.users);
       S.updateHeaderUserLabel();
       renderUserDashboard();
       S.showToast("Profile & delivery address saved!");
@@ -839,7 +849,7 @@
         if (window.BMFirebase && window.BMFirebase.isEnabled()) {
           try { await window.BMFirebase.updateOrderStatus(order.orderId, sel.value); } catch {}
         }
-        S.saveToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
+        S.savePrivateToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
         renderAdminDashboard();
         S.showToast(`Order ${order.orderId} marked as ${sel.value}`);
       }
@@ -852,7 +862,7 @@
         try { await window.BMFirebase.deleteOrder(orderId); } catch {}
       }
       S.state.orders = S.state.orders.filter((o) => o.orderId !== orderId);
-      S.saveToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
+      S.savePrivateToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
       renderAdminDashboard();
       S.showToast("Order removed");
     });

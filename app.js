@@ -26,12 +26,50 @@
     }
   }
 
+  function isCloudMode() {
+    return Boolean(window.BMFirebase && window.BMFirebase.isEnabled());
+  }
+
   function saveToStorage(key, value) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch (err) {
       console.warn("Storage write failed:", err);
     }
+  }
+
+  // Never persist customer PII (orders/users) in localStorage when Firebase Cloud is active
+  function savePrivateToStorage(key, value) {
+    try {
+      if (isCloudMode()) {
+        localStorage.removeItem(key);
+        return;
+      }
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (err) {
+      console.warn("Storage write failed:", err);
+    }
+  }
+
+  function sanitizeImageUrl(url) {
+    const clean = String(url || "").trim();
+    if (
+      clean.startsWith("https://") ||
+      clean.startsWith("http://") ||
+      clean.startsWith("assets/") ||
+      clean.startsWith("data:image/")
+    ) {
+      return clean;
+    }
+    return "assets/images/stitched-emerald.jpg";
+  }
+
+  if (isCloudMode()) {
+    try {
+      localStorage.removeItem(STORAGE_KEYS.ORDERS);
+      localStorage.removeItem(STORAGE_KEYS.USERS);
+      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+    } catch {}
   }
 
   // Shared Application State
@@ -41,9 +79,9 @@
     categories: loadFromStorage(STORAGE_KEYS.CATEGORIES, window.BM_DEFAULTS.categories),
     cart: loadFromStorage(STORAGE_KEYS.CART, []),
     wishlist: loadFromStorage(STORAGE_KEYS.WISHLIST, []),
-    orders: loadFromStorage(STORAGE_KEYS.ORDERS, []),
-    users: loadFromStorage(STORAGE_KEYS.USERS, []),
-    currentUserId: loadFromStorage(STORAGE_KEYS.CURRENT_USER, null),
+    orders: isCloudMode() ? [] : loadFromStorage(STORAGE_KEYS.ORDERS, []),
+    users: isCloudMode() ? [] : loadFromStorage(STORAGE_KEYS.USERS, []),
+    currentUserId: isCloudMode() ? null : loadFromStorage(STORAGE_KEYS.CURRENT_USER, null),
     filters: {
       category: "All",
       brand: "All",
@@ -224,7 +262,7 @@
         const active = state.filters.category === c.name ? "active" : "";
         return `
           <div class="category-card ${active}" data-cat="${escapeHtml(c.name)}">
-            <img src="${escapeHtml(c.image || "assets/images/stitched-emerald.jpg")}" alt="${escapeHtml(c.name)}" />
+            <img src="${escapeHtml(sanitizeImageUrl(c.image))}" alt="${escapeHtml(c.name)}" loading="lazy" decoding="async" />
             <div class="category-overlay">
               <h3>${escapeHtml(c.name)}</h3>
               <span>${escapeHtml(c.subtitle || "Explore Collection")}</span>
@@ -321,7 +359,7 @@
         return `
           <article class="product-card" data-id="${escapeHtml(p.id)}">
             <div class="product-media" data-action="quickview" data-id="${escapeHtml(p.id)}">
-              <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" loading="lazy" />
+              <img src="${escapeHtml(sanitizeImageUrl(p.image))}" alt="${escapeHtml(p.title)}" loading="lazy" decoding="async" />
               <div class="product-badges">
                 <span class="p-badge brand">${escapeHtml(p.brand)}</span>
                 ${isOnSale ? `<span class="p-badge sale">-${discountPct}% OFF</span>` : ""}
@@ -432,21 +470,41 @@
     renderCart();
   }
 
+  function getVerifiedCartItems() {
+    const verified = [];
+    for (const item of state.cart) {
+      const product = state.products.find((p) => p.id === item.id);
+      if (!product) continue;
+      const qty = Math.max(1, Math.min(20, Math.floor(Number(item.qty) || 1)));
+      verified.push({
+        id: product.id,
+        title: product.title,
+        brand: product.brand,
+        price: Number(product.price),
+        image: sanitizeImageUrl(product.image),
+        size: String(item.size || (product.sizes && product.sizes[0]) || "Free Size"),
+        qty
+      });
+    }
+    return verified;
+  }
+
   function getCartTotals() {
-    const subtotal = state.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+    const items = getVerifiedCartItems();
+    const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
     const discount = state.promoApplied ? Math.round(subtotal * 0.1) : 0;
     const afterDiscount = subtotal - discount;
     const shipping = subtotal === 0 || afterDiscount >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
     const total = afterDiscount + shipping;
-    return { subtotal, discount, shipping, total };
+    return { items, subtotal, discount, shipping, total };
   }
 
   function renderCart() {
-    const totalQty = state.cart.reduce((sum, i) => sum + i.qty, 0);
+    const { items, subtotal, discount, shipping, total } = getCartTotals();
+    state.cart = items;
+    const totalQty = items.reduce((sum, i) => sum + i.qty, 0);
     el.cartBadge.textContent = totalQty;
     el.drawerCartCount.textContent = totalQty;
-
-    const { subtotal, discount, shipping, total } = getCartTotals();
 
     const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - (subtotal - discount));
     const pct = Math.min(100, Math.round(((subtotal - discount) / FREE_SHIPPING_THRESHOLD) * 100));
@@ -456,7 +514,7 @@
         ? "<strong>Unlocked!</strong> You get Free Nationwide Delivery."
         : `Add <strong>${formatPKR(remaining)}</strong> more for Free Nationwide Delivery`;
 
-    if (!state.cart.length) {
+    if (!items.length) {
       el.cartItemsContainer.innerHTML = `
         <div class="empty-state" style="padding: 2.5rem 1rem;">
           <h3>Your bag is empty</h3>
@@ -468,11 +526,11 @@
     }
 
     el.cartFooter.classList.remove("hidden");
-    el.cartItemsContainer.innerHTML = state.cart
+    el.cartItemsContainer.innerHTML = items
       .map(
         (item, idx) => `
       <div class="cart-item">
-        <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" />
+        <img src="${escapeHtml(sanitizeImageUrl(item.image))}" alt="${escapeHtml(item.title)}" />
         <div>
           <div class="cart-item-top">
             <span class="cart-item-brand">${escapeHtml(item.brand)}</span>
@@ -541,7 +599,7 @@
       .map(
         (p) => `
       <div class="cart-item">
-        <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+        <img src="${escapeHtml(sanitizeImageUrl(p.image))}" alt="${escapeHtml(p.title)}" />
         <div>
           <div class="cart-item-top">
             <span class="cart-item-brand">${escapeHtml(p.brand)}</span>
@@ -572,7 +630,7 @@
 
     el.quickViewBody.innerHTML = `
       <div class="quickview-image">
-        <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+        <img src="${escapeHtml(sanitizeImageUrl(p.image))}" alt="${escapeHtml(p.title)}" />
       </div>
       <div class="quickview-info">
         <span class="eyebrow">${escapeHtml(p.brand)} • ${escapeHtml(p.category)}</span>
@@ -682,11 +740,16 @@
 
   async function handlePlaceOrder(e) {
     e.preventDefault();
-    const { total } = getCartTotals();
+    const { items: verifiedItems, total } = getCartTotals();
+    if (!verifiedItems.length || total <= 0) {
+      showToast("Your shopping bag is empty");
+      return;
+    }
+
     const orderId = "BM-" + Math.floor(100000 + Math.random() * 900000);
     const user = getCurrentUser();
 
-    const fbEnabled = Boolean(window.BMFirebase && window.BMFirebase.isEnabled());
+    const fbEnabled = isCloudMode();
     const authUid = fbEnabled ? window.BMFirebase.getCurrentUid() : (user ? user.id : null);
 
     const newOrder = {
@@ -700,24 +763,26 @@
       payment: document.getElementById("custPayment").value,
       address: document.getElementById("custAddress").value.trim(),
       notes: document.getElementById("custNotes").value.trim(),
-      items: [...state.cart],
+      promoApplied: state.promoApplied,
+      items: verifiedItems,
       total,
       status: "Pending Confirmation"
     };
 
-    if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+    if (fbEnabled) {
       try {
         await window.BMFirebase.createOrder(newOrder);
       } catch (err) {
         console.error("Firestore order error:", err);
-        showToast("Cloud sync warning — order saved locally");
+        showToast("Order submission failed — please check your details and try again");
+        return;
       }
     }
 
     if (!state.orders.some((o) => o.orderId === orderId)) {
       state.orders.unshift(newOrder);
     }
-    saveToStorage(STORAGE_KEYS.ORDERS, state.orders);
+    savePrivateToStorage(STORAGE_KEYS.ORDERS, state.orders);
 
     const waSummary = newOrder.items
       .map((i) => `- ${i.brand} | ${i.title} (${i.size}) x${i.qty} = ${formatPKR(i.price * i.qty)}`)
@@ -1050,7 +1115,7 @@
             unsubPrivate = window.BMFirebase.subscribeAdminData({
               onOrders: (list) => {
                 state.orders = list;
-                saveToStorage(STORAGE_KEYS.ORDERS, list);
+                savePrivateToStorage(STORAGE_KEYS.ORDERS, list);
                 if (state.activeView === "admin" && window.BMDashboards) {
                   window.BMDashboards.renderAdminDashboard();
                 } else if (state.activeView === "user" && window.BMDashboards) {
@@ -1059,7 +1124,7 @@
               },
               onUsers: (list) => {
                 state.users = list;
-                saveToStorage(STORAGE_KEYS.USERS, list);
+                savePrivateToStorage(STORAGE_KEYS.USERS, list);
                 if (state.activeView === "admin" && window.BMDashboards) {
                   window.BMDashboards.renderAdminDashboard();
                 }
@@ -1069,7 +1134,7 @@
             state.users = [profile];
             unsubPrivate = window.BMFirebase.subscribeUserOrders(profile.id, (list) => {
               state.orders = list;
-              saveToStorage(STORAGE_KEYS.ORDERS, list);
+              savePrivateToStorage(STORAGE_KEYS.ORDERS, list);
               if (state.activeView === "user" && window.BMDashboards) {
                 window.BMDashboards.renderUserDashboard();
               }
@@ -1079,11 +1144,11 @@
           state.currentUserId = null;
           state.orders = [];
           state.users = [];
-          saveToStorage(STORAGE_KEYS.ORDERS, []);
+          savePrivateToStorage(STORAGE_KEYS.ORDERS, []);
         }
 
-        saveToStorage(STORAGE_KEYS.USERS, state.users);
-        saveToStorage(STORAGE_KEYS.CURRENT_USER, state.currentUserId);
+        savePrivateToStorage(STORAGE_KEYS.USERS, state.users);
+        savePrivateToStorage(STORAGE_KEYS.CURRENT_USER, state.currentUserId);
         updateHeaderUserLabel();
 
         if (state.activeView === "user" && window.BMDashboards) {
@@ -1111,9 +1176,13 @@
   // Export clean API for dashboards.js
   window.BMStore = {
     STORAGE_KEYS,
+    FREE_SHIPPING_THRESHOLD,
+    STANDARD_SHIPPING_FEE,
     state,
     loadFromStorage,
     saveToStorage,
+    savePrivateToStorage,
+    sanitizeImageUrl,
     formatPKR,
     escapeHtml,
     showToast,
