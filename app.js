@@ -34,18 +34,6 @@
     }
   }
 
-  const DEFAULT_USERS = [
-    {
-      id: "cust-demo-1",
-      name: "Ayesha Khan",
-      email: "ayesha@bmcollection.pk",
-      phone: "0300-1234567",
-      city: "Lahore",
-      address: "House 42-B, Gulberg III, Lahore",
-      password: "demo"
-    }
-  ];
-
   // Shared Application State
   const state = {
     products: loadFromStorage(STORAGE_KEYS.PRODUCTS, window.BM_DEFAULTS.products),
@@ -54,7 +42,7 @@
     cart: loadFromStorage(STORAGE_KEYS.CART, []),
     wishlist: loadFromStorage(STORAGE_KEYS.WISHLIST, []),
     orders: loadFromStorage(STORAGE_KEYS.ORDERS, []),
-    users: loadFromStorage(STORAGE_KEYS.USERS, DEFAULT_USERS),
+    users: loadFromStorage(STORAGE_KEYS.USERS, []),
     currentUserId: loadFromStorage(STORAGE_KEYS.CURRENT_USER, null),
     filters: {
       category: "All",
@@ -698,9 +686,12 @@
     const orderId = "BM-" + Math.floor(100000 + Math.random() * 900000);
     const user = getCurrentUser();
 
+    const fbEnabled = Boolean(window.BMFirebase && window.BMFirebase.isEnabled());
+    const authUid = fbEnabled ? window.BMFirebase.getCurrentUid() : (user ? user.id : null);
+
     const newOrder = {
       orderId,
-      userId: user ? user.id : null,
+      userId: authUid,
       userEmail: user ? user.email : null,
       date: new Date().toLocaleString("en-PK"),
       customer: document.getElementById("custName").value.trim(),
@@ -1007,10 +998,10 @@
   async function initFirebaseSync() {
     if (!window.BMFirebase || !window.BMFirebase.isEnabled()) return;
 
-    try {
-      await window.BMFirebase.seedDefaultsIfEmpty(false);
+    let unsubPrivate = () => {};
 
-      window.BMFirebase.subscribeAll({
+    try {
+      window.BMFirebase.subscribePublicCatalog({
         onProducts: (list) => {
           if (list.length) {
             state.products = list;
@@ -1040,41 +1031,65 @@
               window.BMDashboards.renderAdminDashboard();
             }
           }
-        },
-        onOrders: (list) => {
-          state.orders = list;
-          saveToStorage(STORAGE_KEYS.ORDERS, list);
-          if (state.activeView === "user" && window.BMDashboards) {
-            window.BMDashboards.renderUserDashboard();
-          } else if (state.activeView === "admin" && window.BMDashboards) {
-            window.BMDashboards.renderAdminDashboard();
-          }
-        },
-        onUsers: (list) => {
-          if (list.length) {
-            state.users = list;
-            saveToStorage(STORAGE_KEYS.USERS, list);
-            if (state.activeView === "admin" && window.BMDashboards) {
-              window.BMDashboards.renderAdminDashboard();
-            }
-          }
         }
       });
 
-      window.BMFirebase.onAuthChange((profile) => {
+      window.BMFirebase.onAuthChange(async (profile) => {
+        unsubPrivate();
+        unsubPrivate = () => {};
+
         if (profile) {
-          const idx = state.users.findIndex((u) => u.id === profile.id);
-          if (idx === -1) state.users.push(profile);
-          else state.users[idx] = { ...state.users[idx], ...profile };
           state.currentUserId = profile.id;
+
+          if (window.BMFirebase.isAdminUser()) {
+            try {
+              await window.BMFirebase.seedDefaultsIfEmpty(false);
+            } catch (err) {
+              console.warn("Admin seed warning:", err);
+            }
+            unsubPrivate = window.BMFirebase.subscribeAdminData({
+              onOrders: (list) => {
+                state.orders = list;
+                saveToStorage(STORAGE_KEYS.ORDERS, list);
+                if (state.activeView === "admin" && window.BMDashboards) {
+                  window.BMDashboards.renderAdminDashboard();
+                } else if (state.activeView === "user" && window.BMDashboards) {
+                  window.BMDashboards.renderUserDashboard();
+                }
+              },
+              onUsers: (list) => {
+                state.users = list;
+                saveToStorage(STORAGE_KEYS.USERS, list);
+                if (state.activeView === "admin" && window.BMDashboards) {
+                  window.BMDashboards.renderAdminDashboard();
+                }
+              }
+            });
+          } else {
+            state.users = [profile];
+            unsubPrivate = window.BMFirebase.subscribeUserOrders(profile.id, (list) => {
+              state.orders = list;
+              saveToStorage(STORAGE_KEYS.ORDERS, list);
+              if (state.activeView === "user" && window.BMDashboards) {
+                window.BMDashboards.renderUserDashboard();
+              }
+            });
+          }
         } else {
           state.currentUserId = null;
+          state.orders = [];
+          state.users = [];
+          saveToStorage(STORAGE_KEYS.ORDERS, []);
         }
+
         saveToStorage(STORAGE_KEYS.USERS, state.users);
         saveToStorage(STORAGE_KEYS.CURRENT_USER, state.currentUserId);
         updateHeaderUserLabel();
+
         if (state.activeView === "user" && window.BMDashboards) {
           window.BMDashboards.renderUserDashboard();
+        } else if (state.activeView === "admin" && window.BMDashboards) {
+          window.BMDashboards.renderAdminDashboard();
         }
       });
     } catch (err) {

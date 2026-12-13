@@ -6,16 +6,12 @@
   const S = window.BMStore;
   if (!S) return;
 
-  const ADMIN_SESSION_KEY = "bm_collection_admin_unlocked";
-  const ADMIN_PASSCODE = "admin123";
-
   const el = {
     // User Dashboard Elements
     userAuthGate: document.getElementById("userAuthGate"),
     userDashWorkspace: document.getElementById("userDashWorkspace"),
     userLoginForm: document.getElementById("userLoginForm"),
     userRegisterForm: document.getElementById("userRegisterForm"),
-    demoUserLoginBtn: document.getElementById("demoUserLoginBtn"),
     userLogoutBtn: document.getElementById("userLogoutBtn"),
     userAvatarInitials: document.getElementById("userAvatarInitials"),
     userSidebarName: document.getElementById("userSidebarName"),
@@ -35,8 +31,8 @@
     adminAuthGate: document.getElementById("adminAuthGate"),
     adminDashWorkspace: document.getElementById("adminDashWorkspace"),
     adminLoginForm: document.getElementById("adminLoginForm"),
+    adminEmailInput: document.getElementById("adminEmailInput"),
     adminPassInput: document.getElementById("adminPassInput"),
-    demoAdminLoginBtn: document.getElementById("demoAdminLoginBtn"),
     adminLogoutBtn: document.getElementById("adminLogoutBtn"),
     firebaseStatusPill: document.getElementById("firebaseStatusPill"),
     adminProdCount: document.getElementById("adminProdCount"),
@@ -101,13 +97,10 @@
   // ========================================================================
   function getUserOrders(user) {
     if (!user) return [];
-    // Show orders matching this user, or guest orders placed with same phone/email
     return S.state.orders.filter(
       (o) =>
         o.userId === user.id ||
-        (user.email && o.userEmail === user.email) ||
-        (user.phone && o.phone === user.phone) ||
-        (user.id === "cust-demo-1" && !o.userId)
+        (user.email && o.userEmail && o.userEmail.toLowerCase() === user.email.toLowerCase())
     );
   }
 
@@ -221,7 +214,20 @@
   // ADMIN DASHBOARD
   // ========================================================================
   function isAdminUnlocked() {
-    return sessionStorage.getItem(ADMIN_SESSION_KEY) === "1";
+    return Boolean(window.BMFirebase && window.BMFirebase.isEnabled() && window.BMFirebase.isAdminUser());
+  }
+
+  function sanitizeImageUrl(url) {
+    const clean = String(url || "").trim();
+    if (
+      clean.startsWith("https://") ||
+      clean.startsWith("http://") ||
+      clean.startsWith("assets/") ||
+      clean.startsWith("data:image/")
+    ) {
+      return clean;
+    }
+    return "assets/images/stitched-emerald.jpg";
   }
 
   function switchAdminTab(tabName) {
@@ -539,7 +545,7 @@
         .map((s) => s.trim())
         .filter(Boolean),
       badge: el.prodBadge.value,
-      image: el.prodImageUrl.value.trim() || "assets/images/stitched-emerald.jpg",
+      image: sanitizeImageUrl(el.prodImageUrl.value),
       description: el.prodDesc.value.trim()
     };
 
@@ -578,13 +584,6 @@
   // ========================================================================
   function bindDashboardEvents() {
     // User Auth
-    el.demoUserLoginBtn.addEventListener("click", () => {
-      S.state.currentUserId = "cust-demo-1";
-      S.saveToStorage(S.STORAGE_KEYS.CURRENT_USER, S.state.currentUserId);
-      S.showToast("Signed in as Ayesha Khan");
-      renderUserDashboard();
-    });
-
     el.userLoginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const loginId = document.getElementById("loginEmail").value.trim();
@@ -614,7 +613,7 @@
         (u) => (u.email.toLowerCase() === lowerId || u.phone === loginId) && u.password === pass
       );
       if (!user) {
-        S.showToast("Invalid credentials — try Quick Demo Customer Login");
+        S.showToast("Invalid email or password");
         return;
       }
       S.state.currentUserId = user.id;
@@ -731,27 +730,26 @@
       S.showToast("Profile & delivery address saved!");
     });
 
-    // Admin Auth
-    el.adminLoginForm.addEventListener("submit", (e) => {
+    // Admin Auth (Firebase Authentication verified against Admin email)
+    el.adminLoginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (el.adminPassInput.value === ADMIN_PASSCODE) {
-        sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
+      const email = el.adminEmailInput.value.trim();
+      const pass = el.adminPassInput.value;
+
+      try {
+        await window.BMFirebase.loginAdmin(email, pass);
         el.adminLoginForm.reset();
-        S.showToast("Admin Dashboard unlocked");
+        S.showToast("Admin Dashboard unlocked via Firebase Auth");
         renderAdminDashboard();
-      } else {
-        S.showToast("Wrong passcode — demo passcode is admin123");
+      } catch (err) {
+        S.showToast(err.message || "Admin sign-in failed");
       }
     });
 
-    el.demoAdminLoginBtn.addEventListener("click", () => {
-      sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
-      S.showToast("Admin Dashboard unlocked");
-      renderAdminDashboard();
-    });
-
-    el.adminLogoutBtn.addEventListener("click", () => {
-      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    el.adminLogoutBtn.addEventListener("click", async () => {
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try { await window.BMFirebase.logoutUser(); } catch {}
+      }
       S.showToast("Admin Dashboard locked");
       renderAdminDashboard();
     });

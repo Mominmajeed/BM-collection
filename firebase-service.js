@@ -1,9 +1,11 @@
 // ==========================================================================
 // BM COLLECTION — Firebase Firestore & Authentication Service Layer
-// Gracefully falls back to Local Demo Mode if firebase-config.js has placeholders.
+// Secured with per-user & admin-only subscriptions matching Firestore Rules.
 // ==========================================================================
 
 (function () {
+  const ADMIN_EMAIL = "mominmajeed02@gmail.com";
+
   const COLLECTIONS = {
     PRODUCTS: "products",
     BRANDS: "brands",
@@ -50,9 +52,30 @@
     }
   }
 
-  // Seed default products, brands, and categories if Firestore is empty
+  function getCurrentUid() {
+    return enabled && auth && auth.currentUser ? auth.currentUser.uid : null;
+  }
+
+  function isAdminUser() {
+    return Boolean(
+      enabled &&
+        auth &&
+        auth.currentUser &&
+        auth.currentUser.email &&
+        auth.currentUser.email.toLowerCase() === ADMIN_EMAIL
+    );
+  }
+
+  function slugId(text) {
+    return String(text || "item")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+  }
+
+  // Only Admin can seed default catalog into Firestore
   async function seedDefaultsIfEmpty(force = false) {
-    if (!enabled) return false;
+    if (!enabled || !isAdminUser()) return false;
 
     const batch = db.batch();
     let writeCount = 0;
@@ -90,15 +113,8 @@
     return writeCount > 0;
   }
 
-  function slugId(text) {
-    return String(text || "item")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "");
-  }
-
-  // Real-time Firestore listeners
-  function subscribeAll(handlers) {
+  // Public catalog listeners (safe for all storefront visitors)
+  function subscribePublicCatalog(handlers) {
     if (!enabled) return () => {};
 
     const unsubs = [];
@@ -142,6 +158,32 @@
         )
     );
 
+    return () => unsubs.forEach((fn) => fn());
+  }
+
+  // Private listener for logged-in customer's own orders only
+  function subscribeUserOrders(uid, onOrders) {
+    if (!enabled || !uid) return () => {};
+    return db
+      .collection(COLLECTIONS.ORDERS)
+      .where("userId", "==", uid)
+      .onSnapshot(
+        (snap) => {
+          const list = snap.docs
+            .map((d) => ({ docId: d.id, ...d.data() }))
+            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          onOrders?.(list);
+        },
+        (err) => console.warn("User orders snapshot error:", err)
+      );
+  }
+
+  // Admin-only listeners for all orders and customer profiles
+  function subscribeAdminData(handlers) {
+    if (!enabled || !isAdminUser()) return () => {};
+
+    const unsubs = [];
+
     unsubs.push(
       db
         .collection(COLLECTIONS.ORDERS)
@@ -151,7 +193,7 @@
             const list = snap.docs.map((d) => ({ docId: d.id, ...d.data() }));
             handlers.onOrders?.(list);
           },
-          (err) => console.warn("Orders snapshot error:", err)
+          (err) => console.warn("Admin orders snapshot error:", err)
         )
     );
 
@@ -161,14 +203,14 @@
           const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
           handlers.onUsers?.(list);
         },
-        (err) => console.warn("Users snapshot error:", err)
+        (err) => console.warn("Admin users snapshot error:", err)
       )
     );
 
     return () => unsubs.forEach((fn) => fn());
   }
 
-  // Products CRUD
+  // Products CRUD (Admin only per Firestore Rules)
   async function saveProduct(product) {
     if (!enabled) return;
     await db
@@ -182,7 +224,7 @@
     await db.collection(COLLECTIONS.PRODUCTS).doc(id).delete();
   }
 
-  // Brands & Categories CRUD
+  // Brands & Categories CRUD (Admin only per Firestore Rules)
   async function saveBrand(brand, orderIndex = 99) {
     if (!enabled) return;
     await db
@@ -242,10 +284,21 @@
         cb(null);
         return;
       }
-      const doc = await db.collection(COLLECTIONS.USERS).doc(fbUser.uid).get();
-      if (doc.exists) {
-        cb({ id: fbUser.uid, ...doc.data() });
-      } else {
+      try {
+        const doc = await db.collection(COLLECTIONS.USERS).doc(fbUser.uid).get();
+        if (doc.exists) {
+          cb({ id: fbUser.uid, ...doc.data() });
+        } else {
+          cb({
+            id: fbUser.uid,
+            name: fbUser.displayName || fbUser.email.split("@")[0],
+            email: fbUser.email,
+            phone: "",
+            city: "",
+            address: ""
+          });
+        }
+      } catch {
         cb({
           id: fbUser.uid,
           name: fbUser.displayName || fbUser.email.split("@")[0],
@@ -284,6 +337,18 @@
       : { id: cred.user.uid, name: cred.user.displayName || email, email };
   }
 
+  async function loginAdmin(email, password) {
+    if (!enabled) {
+      throw new Error("Firebase is not connected.");
+    }
+    const cred = await auth.signInWithEmailAndPassword(email, password);
+    if (!cred.user.email || cred.user.email.toLowerCase() !== ADMIN_EMAIL) {
+      await auth.signOut();
+      throw new Error("Access denied: this email is not authorized as Store Admin.");
+    }
+    return cred.user;
+  }
+
   async function logoutUser() {
     if (!enabled) return;
     await auth.signOut();
@@ -297,10 +362,15 @@
   init();
 
   window.BMFirebase = {
+    ADMIN_EMAIL,
     isEnabled: () => enabled,
     getProjectId: () => window.BM_FIREBASE_CONFIG?.projectId || "",
+    getCurrentUid,
+    isAdminUser,
     seedDefaultsIfEmpty,
-    subscribeAll,
+    subscribePublicCatalog,
+    subscribeUserOrders,
+    subscribeAdminData,
     saveProduct,
     deleteProduct,
     saveBrand,
@@ -314,6 +384,7 @@
     onAuthChange,
     registerUser,
     loginUser,
+    loginAdmin,
     logoutUser,
     updateUserProfile
   };
