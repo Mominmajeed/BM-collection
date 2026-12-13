@@ -354,6 +354,11 @@
     await auth.signOut();
   }
 
+  async function sendPasswordReset(email) {
+    if (!enabled) throw new Error("Firebase is not connected.");
+    await auth.sendPasswordResetEmail(email);
+  }
+
   async function updateUserProfile(uid, updates) {
     if (!enabled || !uid) return;
     await db.collection(COLLECTIONS.USERS).doc(uid).set(updates, { merge: true });
@@ -386,6 +391,7 @@
     loginUser,
     loginAdmin,
     logoutUser,
+    sendPasswordReset,
     updateUserProfile
   };
 })();

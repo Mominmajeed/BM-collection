@@ -33,6 +33,8 @@
     adminLoginForm: document.getElementById("adminLoginForm"),
     adminEmailInput: document.getElementById("adminEmailInput"),
     adminPassInput: document.getElementById("adminPassInput"),
+    adminLoginError: document.getElementById("adminLoginError"),
+    adminResetPassBtn: document.getElementById("adminResetPassBtn"),
     adminLogoutBtn: document.getElementById("adminLogoutBtn"),
     firebaseStatusPill: document.getElementById("firebaseStatusPill"),
     adminProdCount: document.getElementById("adminProdCount"),
@@ -745,6 +747,7 @@
       e.preventDefault();
       const email = el.adminEmailInput.value.trim();
       const pass = el.adminPassInput.value;
+      if (el.adminLoginError) el.adminLoginError.classList.add("hidden");
 
       try {
         await window.BMFirebase.loginAdmin(email, pass);
@@ -752,9 +755,32 @@
         S.showToast("Admin Dashboard unlocked via Firebase Auth");
         renderAdminDashboard();
       } catch (err) {
-        S.showToast(err.message || "Admin sign-in failed");
+        const msg = err.message || "Admin sign-in failed";
+        if (el.adminLoginError) {
+          el.adminLoginError.textContent = msg;
+          el.adminLoginError.classList.remove("hidden");
+        }
+        S.showToast(msg);
       }
     });
+
+    if (el.adminResetPassBtn) {
+      el.adminResetPassBtn.addEventListener("click", async () => {
+        const email = el.adminEmailInput.value.trim() || window.BMFirebase.ADMIN_EMAIL;
+        if (el.adminLoginError) el.adminLoginError.classList.add("hidden");
+        try {
+          await window.BMFirebase.sendPasswordReset(email);
+          S.showToast(`Password reset email sent to ${email} (check Inbox & Spam)`);
+        } catch (err) {
+          const msg = err.message || "Could not send reset email";
+          if (el.adminLoginError) {
+            el.adminLoginError.textContent = msg;
+            el.adminLoginError.classList.remove("hidden");
+          }
+          S.showToast(msg);
+        }
+      });
+    }
 
     el.adminLogoutBtn.addEventListener("click", async () => {
       if (window.BMFirebase && window.BMFirebase.isEnabled()) {
