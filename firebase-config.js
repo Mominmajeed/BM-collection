@@ -3,7 +3,7 @@
 // ==========================================================================
 
 window.BM_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyAEb8Cgcct07f4JaIwN00lA4VRRizyJYi0",
+  apiKey: "AIzaSyAEb8CgcctO7f4JaIwN00lA4VRRizyJYi0",
   authDomain: "bm-collection-d7491.firebaseapp.com",
   projectId: "bm-collection-d7491",
   storageBucket: "bm-collection-d7491.firebasestorage.app",
