@@ -19,6 +19,7 @@ const {
   optionalAuth
 } = require("../firebaseAdmin");
 const { calculateOrderQuote } = require("../pricing");
+const { isEmailAlertConfigured, sendOrderAlertEmail } = require("../notifications");
 
 const router = express.Router();
 
@@ -42,6 +43,7 @@ router.get("/health", (req, res) => {
   res.json({
     ok: true,
     firebaseAdminReady: isReady(),
+    emailAlertConfigured: isEmailAlertConfigured(),
     error: isReady() ? null : getInitError()
   });
 });
@@ -156,7 +158,15 @@ router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (r
 
     await db.collection(COLLECTIONS.ORDERS).doc(orderId).set(orderRecord);
 
-    res.status(201).json({ order: orderRecord });
+    let emailAlertSent = false;
+    try {
+      const alertResult = await sendOrderAlertEmail(orderRecord);
+      emailAlertSent = Boolean(alertResult && alertResult.sent);
+    } catch (emailErr) {
+      console.warn("[BM Email Alert Warning]", emailErr.message);
+    }
+
+    res.status(201).json({ order: orderRecord, emailAlertSent });
   } catch (err) {
     next(err);
   }
