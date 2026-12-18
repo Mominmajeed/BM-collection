@@ -657,6 +657,14 @@
       try {
         const profile = await window.BMFirebase.registerUser({ name, phone, email, city, password });
         if (profile) {
+          if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+            try {
+              const saved = await window.BMAPI.saveUserProfile({ name, phone, city, address: "" });
+              if (saved && saved.profile) {
+                Object.assign(profile, saved.profile);
+              }
+            } catch {}
+          }
           S.state.currentUserId = profile.id;
           S.state.users = [profile];
           await S.refreshPrivateDataFromBackend();

@@ -333,17 +333,33 @@
       address: "",
       createdAt: Date.now()
     };
-    await db.collection(COLLECTIONS.USERS).doc(cred.user.uid).set(profile);
+    try {
+      await db.collection(COLLECTIONS.USERS).doc(cred.user.uid).set(profile);
+    } catch {
+      // Strict Firestore rules block direct client writes; backend /api/user/profile saves it instead.
+    }
     return profile;
   }
 
   async function loginUser(email, password) {
     if (!enabled) return null;
     const cred = await auth.signInWithEmailAndPassword(email, password);
-    const doc = await db.collection(COLLECTIONS.USERS).doc(cred.user.uid).get();
-    return doc.exists
-      ? { id: cred.user.uid, ...doc.data() }
-      : { id: cred.user.uid, name: cred.user.displayName || email, email };
+    try {
+      const doc = await db.collection(COLLECTIONS.USERS).doc(cred.user.uid).get();
+      if (doc.exists) {
+        return { id: cred.user.uid, ...doc.data() };
+      }
+    } catch {
+      // Strict Firestore rules block direct client reads; backend /api/user/profile fetches profile instead.
+    }
+    return {
+      id: cred.user.uid,
+      name: cred.user.displayName || email.split("@")[0],
+      email: cred.user.email || email,
+      phone: "",
+      city: "",
+      address: ""
+    };
   }
 
   async function loginAdmin(email, password) {
