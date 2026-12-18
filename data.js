@@ -4,7 +4,7 @@
 // ==========================================================================
 
 window.BM_DEFAULTS = {
-  whatsappNumber: "923000000000", // Replace with your actual business WhatsApp number
+  whatsappNumber: "923134973336",
 
   brands: [
     { name: "Khaadi", tagline: "Craft & Lawn" },
