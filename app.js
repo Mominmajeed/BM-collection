@@ -463,6 +463,7 @@
   // ========================================================================
   function showView(viewName, { sync = true, tab = null, scroll = true } = {}) {
     state.activeView = viewName;
+    if (el.mainNav) el.mainNav.classList.remove("open");
     closeAllOverlays(false);
 
     el.storefrontView.classList.toggle("hidden", viewName !== "storefront");
@@ -1190,6 +1191,7 @@
   }
 
   function openOverlay(target, overlayKey = null, sync = true) {
+    if (el.mainNav) el.mainNav.classList.remove("open");
     closeAllOverlays(false);
     el.backdrop.classList.remove("hidden");
     target.classList.remove("hidden");
@@ -1202,7 +1204,16 @@
   // Event Wiring
   // ========================================================================
   function bindEvents() {
-    el.mobileMenuBtn.addEventListener("click", () => el.mainNav.classList.toggle("open"));
+    el.mobileMenuBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      el.mainNav.classList.toggle("open");
+    });
+
+    document.addEventListener("click", (e) => {
+      if (el.mainNav.classList.contains("open") && !e.target.closest("#siteHeader")) {
+        el.mainNav.classList.remove("open");
+      }
+    });
 
     el.logoReset.addEventListener("click", (e) => {
       e.preventDefault();
