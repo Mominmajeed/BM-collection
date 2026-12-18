@@ -1,15 +1,15 @@
 {
   "version": 2,
+  "framework": null,
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "functions": {
     "api/index.js": {
-      "includeFiles": "{server/**,public/**,data.js}"
+      "includeFiles": "{server/**,data.js}"
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index.js" },
-    { "source": "/(.*)", "destination": "/api/index.js" }
+    { "source": "/api/(.*)", "destination": "/api/index.js" }
   ],
   "headers": [
     {
