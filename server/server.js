@@ -2,6 +2,7 @@
 // BM COLLECTION — Production Express Backend & Static Storefront Server
 // ==========================================================================
 
+const fs = require("fs");
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
@@ -17,6 +18,8 @@ const { isReady, getInitError } = require("./firebaseAdmin");
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const FRONTEND_ROOT = path.resolve(__dirname, "..");
+const PUBLIC_DIR = path.join(FRONTEND_ROOT, "public");
+const STATIC_ROOT = fs.existsSync(path.join(PUBLIC_DIR, "index.html")) ? PUBLIC_DIR : FRONTEND_ROOT;
 
 // Trust reverse proxy headers (Render / Railway / Nginx) for accurate rate-limiting
 app.set("trust proxy", 1);
@@ -79,7 +82,11 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.static(FRONTEND_ROOT, { extensions: ["html"] }));
+app.use(express.static(STATIC_ROOT, { extensions: ["html"] }));
+
+app.get("/", (req, res) => {
+  res.sendFile(path.join(STATIC_ROOT, "index.html"));
+});
 
 app.use((err, req, res, next) => {
   const status = err.status || 500;
