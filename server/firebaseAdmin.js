@@ -27,7 +27,10 @@ function initFirebaseAdmin() {
     let credential = null;
 
     if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-      const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+      const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON.trim());
+      if (parsed.private_key && parsed.private_key.includes("\\n")) {
+        parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
+      }
       credential = admin.credential.cert(parsed);
     } else {
       const localKeyPath = path.join(__dirname, "serviceAccountKey.json");

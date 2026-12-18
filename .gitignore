@@ -7,4 +7,5 @@ server/serviceAccountKey.json
 serviceAccountKey.json
 node_modules/
 server/node_modules/
+public/
 .firebase/
