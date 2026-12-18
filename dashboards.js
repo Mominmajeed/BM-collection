@@ -128,7 +128,7 @@
         const itemsText = o.items.map((i) => `${i.brand} ${i.title} (${i.size}) ×${i.qty}`).join(", ");
         return `
           <div class="order-row">
-            <div style="flex:1; min-width:240px;">
+            <div style="flex:1 1 200px; min-width:0; overflow-wrap:anywhere;">
               <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap; margin-bottom:0.25rem;">
                 <strong>${S.escapeHtml(o.orderId)}</strong>
                 <span class="status-pill ${S.escapeHtml(cls)}">${S.escapeHtml(o.status)}</span>
@@ -393,7 +393,7 @@
           : `<span class="status-pill cancelled">⚠ ${check.expectedTotal !== null ? "Expected " + S.formatPKR(check.expectedTotal) : "Unknown Item"}</span>`;
         return `
           <div class="order-row">
-            <div style="flex:1; min-width:250px;">
+            <div style="flex:1 1 200px; min-width:0; overflow-wrap:anywhere;">
               <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
                 <strong>${S.escapeHtml(o.orderId)} — ${S.escapeHtml(o.customer)}</strong>
                 <span class="status-pill ${cls}">${S.escapeHtml(o.status)}</span>

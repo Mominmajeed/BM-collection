@@ -2125,6 +2125,8 @@ h1, h2, h3 {
   gap: 1.1rem;
   position: sticky;
   top: 92px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .admin-sidebar {
@@ -2267,6 +2269,8 @@ h1, h2, h3 {
   border: 1px solid var(--border-light);
   border-radius: var(--radius-lg);
   padding: 1.35rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .dash-card h3 {
@@ -2278,6 +2282,8 @@ h1, h2, h3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   margin-bottom: 1rem;
 }
 
@@ -2367,28 +2373,43 @@ h1, h2, h3 {
   .dash-layout,
   .auth-gate-grid,
   .admin-analytics-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .dash-sidebar {
     position: static;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .dash-content,
+  .admin-tab-panel,
+  .user-tab-panel,
+  .kpi-card,
+  .manager-box {
+    min-width: 0;
+    max-width: 100%;
   }
   .dash-nav {
     flex-direction: row;
-    overflow-x: auto;
-    padding-bottom: 0.25rem;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    overflow-x: visible;
+    padding-bottom: 0;
   }
   .dash-nav-btn {
-    white-space: nowrap;
-    flex-shrink: 0;
+    white-space: normal;
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 0.5rem 0.72rem;
+    font-size: 0.8rem;
   }
   .kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 560px) {
   .kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.65rem;
   }
   .kpi-card {
@@ -2396,5 +2417,20 @@ h1, h2, h3 {
   }
   .kpi-value {
     font-size: 1.35rem;
+  }
+  .order-row {
+    padding: 0.85rem;
+    gap: 0.75rem;
+  }
+  .order-row > div {
+    min-width: 0 !important;
+    max-width: 100%;
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .order-row .select-input {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 auto;
   }
 }
