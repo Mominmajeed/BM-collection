@@ -48,7 +48,7 @@
         <div class="mobile-only-nav-actions">
           <button type="button" class="nav-link mobile-action-link" data-mobile-action="track">Track Order</button>
           <button type="button" class="nav-link mobile-action-link" data-mobile-action="user">My Account</button>
-          <button type="button" class="nav-link mobile-action-link" data-mobile-action="admin">Admin Dashboard</button>
+          <button type="button" class="nav-link mobile-action-link hidden" id="mobileAdminNavBtn" data-mobile-action="admin">Admin Dashboard</button>
         </div>
       </nav>
 
@@ -72,7 +72,7 @@
           <span id="userDashBtnLabel">My Account</span>
         </button>
 
-        <button class="admin-pill-btn" id="adminDashOpenBtn" title="Admin Dashboard">
+        <button class="admin-pill-btn hidden" id="adminDashOpenBtn" title="Admin Dashboard">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
           <span>Admin</span>
         </button>
@@ -725,7 +725,7 @@
           <li>Dispatch: Mon–Sat (24–48 hrs)</li>
           <li><button class="footer-admin-link" id="footerTrackBtn">Track Your Order</button></li>
           <li><button class="footer-admin-link" id="footerUserBtn">Customer Account Dashboard</button></li>
-          <li><button class="footer-admin-link" id="footerAdminBtn">Open Admin Dashboard</button></li>
+          <li id="footerAdminItem" class="hidden"><button class="footer-admin-link" id="footerAdminBtn">Open Admin Dashboard</button></li>
         </ul>
       </div>
     </div>

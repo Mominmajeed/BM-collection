@@ -219,6 +219,12 @@
   function updateHeaderUserLabel() {
     const user = getCurrentUser();
     el.userDashBtnLabel.textContent = user ? user.name.split(" ")[0] : "My Account";
+    const isAdmin = Boolean(window.BMFirebase && window.BMFirebase.isAdminUser());
+    if (el.adminDashOpenBtn) el.adminDashOpenBtn.classList.toggle("hidden", !isAdmin);
+    const mobileAdminBtn = document.getElementById("mobileAdminNavBtn");
+    if (mobileAdminBtn) mobileAdminBtn.classList.toggle("hidden", !isAdmin);
+    const footerAdminItem = document.getElementById("footerAdminItem");
+    if (footerAdminItem) footerAdminItem.classList.toggle("hidden", !isAdmin);
   }
 
   // ========================================================================

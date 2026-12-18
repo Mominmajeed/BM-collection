@@ -738,6 +738,7 @@
       try {
         await window.BMFirebase.loginAdmin(email, pass);
         await S.refreshPrivateDataFromBackend();
+        S.updateHeaderUserLabel();
         el.adminLoginForm.reset();
         S.showToast("Admin Dashboard unlocked via Firebase Auth");
         renderAdminDashboard();
@@ -773,6 +774,7 @@
       if (window.BMFirebase && window.BMFirebase.isEnabled()) {
         try { await window.BMFirebase.logoutUser(); } catch {}
       }
+      S.updateHeaderUserLabel();
       S.showToast("Admin Dashboard locked");
       renderAdminDashboard();
     });
