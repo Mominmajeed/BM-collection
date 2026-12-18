@@ -1,0 +1,16 @@
+{
+  "name": "bm-collection",
+  "version": "1.0.0",
+  "description": "BM Collection — Full-Stack Multi-Brand Fashion Storefront & Express Backend",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "express-rate-limit": "^7.4.1",
+    "firebase-admin": "^12.7.0",
+    "helmet": "^8.0.0"
+  }
+}

@@ -91,11 +91,15 @@ app.use((err, req, res, next) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`[BM Collection] Server running at http://localhost:${PORT}`);
-  if (!isReady()) {
-    console.warn(`[BM Collection] WARNING: ${getInitError()}`);
-  } else {
-    console.log("[BM Collection] Firebase Admin SDK connected.");
-  }
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`[BM Collection] Server running at http://localhost:${PORT}`);
+    if (!isReady()) {
+      console.warn(`[BM Collection] WARNING: ${getInitError()}`);
+    } else {
+      console.log("[BM Collection] Firebase Admin SDK connected.");
+    }
+  });
+}
+
+module.exports = app;
