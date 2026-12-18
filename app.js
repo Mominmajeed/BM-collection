@@ -53,15 +53,17 @@
 
   function sanitizeImageUrl(url) {
     const clean = String(url || "").trim();
-    if (
-      clean.startsWith("https://") ||
-      clean.startsWith("http://") ||
-      clean.startsWith("assets/") ||
-      clean.startsWith("data:image/")
-    ) {
+    const isHttp = window.location.protocol !== "file:";
+    if (clean.startsWith("https://") || clean.startsWith("http://") || clean.startsWith("data:image/")) {
       return clean;
     }
-    return "assets/images/stitched-emerald.jpg";
+    if (clean.startsWith("/assets/")) {
+      return isHttp ? clean : clean.slice(1);
+    }
+    if (clean.startsWith("assets/")) {
+      return isHttp ? `/${clean}` : clean;
+    }
+    return isHttp ? "/assets/images/stitched-emerald.jpg" : "assets/images/stitched-emerald.jpg";
   }
 
   if (isCloudMode()) {
@@ -97,7 +99,10 @@
     quickViewProductId: null,
     quickViewSelectedSize: null,
     quickViewQty: 1,
-    activeView: "storefront"
+    activeView: "storefront",
+    activeUserTab: "overview",
+    activeAdminTab: "analytics",
+    activeOverlay: null
   };
 
   // DOM References
@@ -217,23 +222,266 @@
   }
 
   // ========================================================================
+  // Client-Side History Router (Clean URLs + Back/Forward Support)
+  // ========================================================================
+  let isApplyingRoute = false;
+  let hasUserNavigated = false;
+
+  const USER_TAB_TO_PATH = {
+    overview: "/account",
+    orders: "/account/orders",
+    wishlist: "/account/wishlist",
+    profile: "/account/profile"
+  };
+
+  const ADMIN_TAB_TO_PATH = {
+    analytics: "/admin",
+    products: "/admin/products",
+    orders: "/admin/orders",
+    brandsCats: "/admin/brands",
+    customers: "/admin/customers"
+  };
+
+  const USER_TAB_LABELS = {
+    overview: "My Account",
+    orders: "My Orders",
+    wishlist: "Saved Wishlist",
+    profile: "Profile & Address"
+  };
+
+  const ADMIN_TAB_LABELS = {
+    analytics: "Admin Dashboard",
+    products: "Admin Inventory",
+    orders: "Admin Orders",
+    brandsCats: "Admin Brands & Categories",
+    customers: "Admin Customers"
+  };
+
+  function slugify(value) {
+    return String(value || "")
+      .trim()
+      .toLowerCase()
+      .replace(/&/g, "-")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  }
+
+  function findBySlug(list, slug) {
+    const cleanSlug = slugify(slug);
+    return list.find((item) => slugify(item.name) === cleanSlug) || null;
+  }
+
+  function buildRouteFromState() {
+    const baseTitle = "BM Collection — Multi-Brand Pakistani Fashion House";
+
+    if (state.activeOverlay === "quickview" && state.quickViewProductId) {
+      const prod = state.products.find((p) => p.id === state.quickViewProductId);
+      return {
+        url: `/product/${encodeURIComponent(state.quickViewProductId)}`,
+        title: prod ? `${prod.title} — BM Collection` : baseTitle
+      };
+    }
+    if (state.activeOverlay === "track") {
+      return { url: "/track-order", title: "Track Your Order — BM Collection" };
+    }
+    if (state.activeOverlay === "cart") {
+      return { url: "/cart", title: "Shopping Bag — BM Collection" };
+    }
+    if (state.activeOverlay === "wishlist") {
+      return { url: "/wishlist", title: "Wishlist — BM Collection" };
+    }
+    if (state.activeOverlay === "checkout") {
+      return { url: "/checkout", title: "Checkout — BM Collection" };
+    }
+
+    if (state.activeView === "user") {
+      const tab = state.activeUserTab || "overview";
+      return {
+        url: USER_TAB_TO_PATH[tab] || "/account",
+        title: `${USER_TAB_LABELS[tab] || "My Account"} — BM Collection`
+      };
+    }
+
+    if (state.activeView === "admin") {
+      const tab = state.activeAdminTab || "analytics";
+      return {
+        url: ADMIN_TAB_TO_PATH[tab] || "/admin",
+        title: `${ADMIN_TAB_LABELS[tab] || "Admin Dashboard"} — BM Collection`
+      };
+    }
+
+    let pathname = "/";
+    const params = new URLSearchParams();
+    const titleParts = [];
+
+    if (state.filters.category !== "All") {
+      pathname = `/category/${slugify(state.filters.category)}`;
+      titleParts.push(state.filters.category);
+      if (state.filters.brand !== "All") {
+        params.set("brand", slugify(state.filters.brand));
+        titleParts.push(state.filters.brand);
+      }
+    } else if (state.filters.brand !== "All") {
+      pathname = `/brand/${slugify(state.filters.brand)}`;
+      titleParts.push(state.filters.brand);
+    }
+
+    if (state.filters.saleOnly) params.set("sale", "1");
+    if (state.filters.priceRange !== "all") params.set("price", state.filters.priceRange);
+    if (state.filters.sort !== "featured") params.set("sort", state.filters.sort);
+    if (state.filters.search.trim()) params.set("q", state.filters.search.trim());
+
+    const qs = params.toString();
+    return {
+      url: qs ? `${pathname}?${qs}` : pathname,
+      title: titleParts.length ? `${titleParts.join(" • ")} — BM Collection` : baseTitle
+    };
+  }
+
+  function syncRoute({ replace = false } = {}) {
+    if (isApplyingRoute || window.location.protocol === "file:") return;
+    if (!replace) hasUserNavigated = true;
+
+    const { url, title } = buildRouteFromState();
+    document.title = title;
+
+    const current = window.location.pathname + window.location.search;
+    if (current !== url) {
+      try {
+        if (replace) {
+          window.history.replaceState({ bmRoute: url }, title, url);
+        } else {
+          window.history.pushState({ bmRoute: url }, title, url);
+        }
+      } catch (err) {
+        console.warn("History update skipped:", err);
+      }
+    }
+  }
+
+  function applyStorefrontFilterInputs() {
+    el.headerSearchInput.value = state.filters.search || "";
+    el.priceRangeSelect.value = state.filters.priceRange || "all";
+    el.sortSelect.value = state.filters.sort || "featured";
+    el.saleOnlyToggle.checked = Boolean(state.filters.saleOnly);
+    renderBrands();
+    renderCategories();
+    renderCatalog();
+  }
+
+  function applyRouteFromLocation({ replace = false } = {}) {
+    if (window.location.protocol === "file:") return;
+    isApplyingRoute = true;
+    try {
+      const rawPath = window.location.pathname.replace(/\/+$/, "") || "/";
+      const params = new URLSearchParams(window.location.search);
+
+      // Account routes
+      const userTabEntry = Object.entries(USER_TAB_TO_PATH).find(([, p]) => p === rawPath);
+      if (userTabEntry) {
+        closeAllOverlays(false);
+        state.activeUserTab = userTabEntry[0];
+        showView("user", { sync: false, tab: userTabEntry[0] });
+        return;
+      }
+
+      // Admin routes
+      const adminTabEntry = Object.entries(ADMIN_TAB_TO_PATH).find(([, p]) => p === rawPath);
+      if (adminTabEntry) {
+        closeAllOverlays(false);
+        state.activeAdminTab = adminTabEntry[0];
+        showView("admin", { sync: false, tab: adminTabEntry[0] });
+        return;
+      }
+
+      // Storefront filters from query params
+      state.filters.category = "All";
+      state.filters.brand = "All";
+      state.filters.saleOnly = params.get("sale") === "1";
+      state.filters.priceRange = params.get("price") || "all";
+      state.filters.sort = params.get("sort") || "featured";
+      state.filters.search = params.get("q") || "";
+
+      if (rawPath.startsWith("/category/")) {
+        const slug = decodeURIComponent(rawPath.slice("/category/".length));
+        const matchedCat = findBySlug(state.categories, slug);
+        if (matchedCat) state.filters.category = matchedCat.name;
+      } else if (rawPath.startsWith("/brand/")) {
+        const slug = decodeURIComponent(rawPath.slice("/brand/".length));
+        const matchedBrand = findBySlug(state.brands, slug);
+        if (matchedBrand) state.filters.brand = matchedBrand.name;
+      }
+
+      const qBrand = params.get("brand");
+      if (qBrand) {
+        const matchedBrand = findBySlug(state.brands, qBrand);
+        if (matchedBrand) state.filters.brand = matchedBrand.name;
+      }
+
+      showView("storefront", { sync: false, scroll: false });
+      applyStorefrontFilterInputs();
+      closeAllOverlays(false);
+
+      if (rawPath === "/track-order") {
+        el.trackOrderResult.innerHTML = "";
+        openOverlay(el.trackOrderModal, "track", false);
+      } else if (rawPath === "/cart") {
+        openOverlay(el.cartDrawer, "cart", false);
+      } else if (rawPath === "/wishlist") {
+        openOverlay(el.wishlistDrawer, "wishlist", false);
+      } else if (rawPath === "/checkout") {
+        if (state.cart.length) {
+          openCheckout(false);
+        } else {
+          openOverlay(el.cartDrawer, "cart", false);
+        }
+      } else if (rawPath.startsWith("/product/")) {
+        const productId = decodeURIComponent(rawPath.slice("/product/".length));
+        if (state.products.some((p) => p.id === productId)) {
+          openQuickView(productId, false);
+        }
+      } else if (rawPath.startsWith("/category/") || rawPath.startsWith("/brand/")) {
+        const catalogEl = document.getElementById("catalog");
+        if (catalogEl) catalogEl.scrollIntoView({ behavior: "smooth" });
+      }
+    } finally {
+      isApplyingRoute = false;
+      const { title } = buildRouteFromState();
+      document.title = title;
+      if (replace) syncRoute({ replace: true });
+    }
+  }
+
+  // ========================================================================
   // View Switching (Storefront <-> User Dashboard <-> Admin Dashboard)
   // ========================================================================
-  function showView(viewName) {
+  function showView(viewName, { sync = true, tab = null, scroll = true } = {}) {
     state.activeView = viewName;
-    closeAllOverlays();
+    closeAllOverlays(false);
 
     el.storefrontView.classList.toggle("hidden", viewName !== "storefront");
     el.userDashboardView.classList.toggle("hidden", viewName !== "user");
     el.adminDashboardView.classList.toggle("hidden", viewName !== "admin");
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (scroll) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
 
     if (viewName === "user" && window.BMDashboards) {
+      if (tab) state.activeUserTab = tab;
       window.BMDashboards.renderUserDashboard();
+      if (window.BMDashboards.switchUserTab) {
+        window.BMDashboards.switchUserTab(state.activeUserTab || "overview", { sync: false });
+      }
     } else if (viewName === "admin" && window.BMDashboards) {
+      if (tab) state.activeAdminTab = tab;
       window.BMDashboards.renderAdminDashboard();
+      if (window.BMDashboards.switchAdminTab) {
+        window.BMDashboards.switchAdminTab(state.activeAdminTab || "analytics", { sync: false });
+      }
     }
+
+    if (sync) syncRoute();
   }
 
   // ========================================================================
@@ -393,27 +641,29 @@
       .join("");
   }
 
-  function setCategoryFilter(cat, shouldScroll = false) {
-    if (state.activeView !== "storefront") showView("storefront");
+  function setCategoryFilter(cat, shouldScroll = false, sync = true) {
+    if (state.activeView !== "storefront") showView("storefront", { sync: false, scroll: false });
     state.filters.category = cat;
     renderCategories();
     renderCatalog();
+    if (sync !== false) syncRoute();
     if (shouldScroll) {
       document.getElementById("catalog").scrollIntoView({ behavior: "smooth" });
     }
   }
 
-  function setBrandFilter(brand, shouldScroll = false) {
-    if (state.activeView !== "storefront") showView("storefront");
+  function setBrandFilter(brand, shouldScroll = false, sync = true) {
+    if (state.activeView !== "storefront") showView("storefront", { sync: false, scroll: false });
     state.filters.brand = state.filters.brand === brand && brand !== "All" ? "All" : brand;
     renderBrands();
     renderCatalog();
+    if (sync !== false) syncRoute();
     if (shouldScroll) {
       document.getElementById("catalog").scrollIntoView({ behavior: "smooth" });
     }
   }
 
-  function resetFilters() {
+  function resetFilters(sync = true) {
     state.filters = {
       category: "All",
       brand: "All",
@@ -429,6 +679,7 @@
     renderBrands();
     renderCategories();
     renderCatalog();
+    if (sync !== false) syncRoute();
   }
 
   // ========================================================================
@@ -660,7 +911,7 @@
   // ========================================================================
   // Quick View Modal (with Size & Quantity Stepper)
   // ========================================================================
-  function openQuickView(productId) {
+  function openQuickView(productId, sync = true) {
     const p = state.products.find((item) => item.id === productId);
     if (!p) return;
 
@@ -737,8 +988,8 @@
 
     document.getElementById("qvAddToBagBtn").addEventListener("click", () => {
       addToCart(p.id, state.quickViewSelectedSize, state.quickViewQty);
-      closeAllOverlays();
-      openOverlay(el.cartDrawer);
+      closeAllOverlays(false);
+      openOverlay(el.cartDrawer, "cart");
     });
 
     document.getElementById("qvWhatsAppBtn").addEventListener("click", () => {
@@ -746,13 +997,13 @@
       window.open(`https://wa.me/${window.BM_DEFAULTS.whatsappNumber}?text=${encodeURIComponent(msg)}`, "_blank");
     });
 
-    openOverlay(el.quickViewModal);
+    openOverlay(el.quickViewModal, "quickview", sync);
   }
 
   // ========================================================================
   // COD Checkout & Order Confirmation (Auto-fills from Logged-in User)
   // ========================================================================
-  async function openCheckout() {
+  async function openCheckout(sync = true) {
     if (!state.cart.length) {
       showToast("Your shopping bag is empty");
       return;
@@ -779,7 +1030,7 @@
     `;
     el.checkoutFormContainer.classList.remove("hidden");
     el.orderSuccessContainer.classList.add("hidden");
-    openOverlay(el.checkoutModal);
+    openOverlay(el.checkoutModal, "checkout", sync);
   }
 
   async function handlePlaceOrder(e) {
@@ -859,7 +1110,7 @@
 
     document.getElementById("viewMyOrdersAfterBtn").addEventListener("click", () => {
       el.checkoutForm.reset();
-      showView("user");
+      showView("user", { tab: "orders" });
     });
 
     document.getElementById("doneOrderBtn").addEventListener("click", () => {
@@ -919,7 +1170,7 @@
   // ========================================================================
   // Overlay Management
   // ========================================================================
-  function closeAllOverlays() {
+  function closeAllOverlays(sync = true) {
     el.backdrop.classList.add("hidden");
     el.cartDrawer.classList.add("hidden");
     el.wishlistDrawer.classList.add("hidden");
@@ -927,13 +1178,18 @@
     el.checkoutModal.classList.add("hidden");
     el.trackOrderModal.classList.add("hidden");
     document.body.style.overflow = "";
+    state.activeOverlay = null;
+    state.quickViewProductId = null;
+    if (sync !== false) syncRoute();
   }
 
-  function openOverlay(target) {
-    closeAllOverlays();
+  function openOverlay(target, overlayKey = null, sync = true) {
+    closeAllOverlays(false);
     el.backdrop.classList.remove("hidden");
     target.classList.remove("hidden");
     document.body.style.overflow = "hidden";
+    state.activeOverlay = overlayKey;
+    if (sync !== false) syncRoute();
   }
 
   // ========================================================================
@@ -942,13 +1198,18 @@
   function bindEvents() {
     el.mobileMenuBtn.addEventListener("click", () => el.mainNav.classList.toggle("open"));
 
-    el.logoReset.addEventListener("click", () => {
-      showView("storefront");
-      resetFilters();
+    el.logoReset.addEventListener("click", (e) => {
+      e.preventDefault();
+      showView("storefront", { sync: false });
+      resetFilters(false);
+      syncRoute();
     });
 
     document.querySelectorAll("[data-back-store]").forEach((btn) => {
-      btn.addEventListener("click", () => showView("storefront"));
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        showView("storefront");
+      });
     });
 
     el.userDashOpenBtn.addEventListener("click", () => showView("user"));
@@ -958,13 +1219,13 @@
 
     el.trackOrderOpenBtn.addEventListener("click", () => {
       el.trackOrderResult.innerHTML = "";
-      openOverlay(el.trackOrderModal);
+      openOverlay(el.trackOrderModal, "track");
     });
     el.footerTrackBtn.addEventListener("click", () => {
       el.trackOrderResult.innerHTML = "";
-      openOverlay(el.trackOrderModal);
+      openOverlay(el.trackOrderModal, "track");
     });
-    el.closeTrackOrderBtn.addEventListener("click", closeAllOverlays);
+    el.closeTrackOrderBtn.addEventListener("click", () => closeAllOverlays());
     el.trackOrderForm.addEventListener("submit", handleTrackOrder);
 
     el.mainNav.addEventListener("click", (e) => {
@@ -974,7 +1235,7 @@
         const act = actionBtn.dataset.mobileAction;
         if (act === "track") {
           el.trackOrderResult.innerHTML = "";
-          openOverlay(el.trackOrderModal);
+          openOverlay(el.trackOrderModal, "track");
         } else if (act === "user") {
           showView("user");
         } else if (act === "admin") {
@@ -993,14 +1254,16 @@
       if (el.searchDrawer.classList.contains("open")) el.headerSearchInput.focus();
     });
     el.headerSearchInput.addEventListener("input", (e) => {
-      if (state.activeView !== "storefront") showView("storefront");
+      if (state.activeView !== "storefront") showView("storefront", { sync: false, scroll: false });
       state.filters.search = e.target.value;
       renderCatalog();
+      syncRoute({ replace: true });
     });
     el.clearSearchBtn.addEventListener("click", () => {
       state.filters.search = "";
       el.headerSearchInput.value = "";
       renderCatalog();
+      syncRoute({ replace: true });
     });
 
     el.brandsStrip.addEventListener("click", (e) => {
@@ -1021,34 +1284,39 @@
       state.filters.brand = e.target.value;
       renderBrands();
       renderCatalog();
+      syncRoute();
     });
     el.priceRangeSelect.addEventListener("change", (e) => {
       state.filters.priceRange = e.target.value;
       renderCatalog();
+      syncRoute();
     });
     el.sortSelect.addEventListener("change", (e) => {
       state.filters.sort = e.target.value;
       renderCatalog();
+      syncRoute();
     });
     el.saleOnlyToggle.addEventListener("change", (e) => {
       state.filters.saleOnly = e.target.checked;
       renderCatalog();
+      syncRoute();
     });
-    el.clearFiltersBtn.addEventListener("click", resetFilters);
+    el.clearFiltersBtn.addEventListener("click", () => resetFilters());
     el.resetAllFiltersTop.addEventListener("click", () => {
       resetFilters();
       document.getElementById("catalog").scrollIntoView({ behavior: "smooth" });
     });
 
     document.querySelectorAll("[data-footer-cat]").forEach((link) => {
-      link.addEventListener("click", () => setCategoryFilter(link.dataset.footerCat, true));
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        setCategoryFilter(link.dataset.footerCat, true);
+      });
     });
     document.querySelectorAll("[data-footer-brand]").forEach((link) => {
-      link.addEventListener("click", () => {
-        if (state.activeView !== "storefront") showView("storefront");
-        state.filters.brand = link.dataset.footerBrand;
-        renderBrands();
-        renderCatalog();
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        setBrandFilter(link.dataset.footerBrand, true);
       });
     });
 
@@ -1061,8 +1329,8 @@
       if (action === "wishlist") toggleWishlist(id);
     });
 
-    el.cartOpenBtn.addEventListener("click", () => openOverlay(el.cartDrawer));
-    el.closeCartBtn.addEventListener("click", closeAllOverlays);
+    el.cartOpenBtn.addEventListener("click", () => openOverlay(el.cartDrawer, "cart"));
+    el.closeCartBtn.addEventListener("click", () => closeAllOverlays());
     el.cartItemsContainer.addEventListener("click", (e) => {
       const inc = e.target.closest("[data-cart-inc]");
       const dec = e.target.closest("[data-cart-dec]");
@@ -1096,7 +1364,7 @@
         showToast("Invalid or expired promo code");
       }
     });
-    el.proceedCheckoutBtn.addEventListener("click", openCheckout);
+    el.proceedCheckoutBtn.addEventListener("click", () => openCheckout());
     el.whatsappCartBtn.addEventListener("click", () => {
       if (!state.cart.length) return;
       const { total } = getCartTotals();
@@ -1107,8 +1375,8 @@
       window.open(`https://wa.me/${window.BM_DEFAULTS.whatsappNumber}?text=${encodeURIComponent(msg)}`, "_blank");
     });
 
-    el.wishlistOpenBtn.addEventListener("click", () => openOverlay(el.wishlistDrawer));
-    el.closeWishlistBtn.addEventListener("click", closeAllOverlays);
+    el.wishlistOpenBtn.addEventListener("click", () => openOverlay(el.wishlistDrawer, "wishlist"));
+    el.closeWishlistBtn.addEventListener("click", () => closeAllOverlays());
     el.wishlistItemsContainer.addEventListener("click", (e) => {
       const move = e.target.closest("[data-wish-move]");
       const rem = e.target.closest("[data-wish-remove]");
@@ -1119,13 +1387,18 @@
       if (rem) toggleWishlist(rem.dataset.wishRemove);
     });
 
-    el.backdrop.addEventListener("click", closeAllOverlays);
-    el.closeQuickViewBtn.addEventListener("click", closeAllOverlays);
-    el.closeCheckoutBtn.addEventListener("click", closeAllOverlays);
+    el.backdrop.addEventListener("click", () => closeAllOverlays());
+    el.closeQuickViewBtn.addEventListener("click", () => closeAllOverlays());
+    el.closeCheckoutBtn.addEventListener("click", () => closeAllOverlays());
     el.checkoutForm.addEventListener("submit", handlePlaceOrder);
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeAllOverlays();
+    });
+
+    window.addEventListener("popstate", () => {
+      hasUserNavigated = true;
+      applyRouteFromLocation({ replace: true });
     });
   }
 
@@ -1178,6 +1451,9 @@
           renderCategories();
           renderCatalog();
           syncServerQuote();
+          if (!hasUserNavigated) {
+            applyRouteFromLocation({ replace: true });
+          }
         } catch (err) {
           console.warn("Catalog backend load warning:", err.message);
         }
@@ -1262,6 +1538,7 @@
     renderWishlist();
     updateHeaderUserLabel();
     bindEvents();
+    applyRouteFromLocation({ replace: true });
     initFirebaseSync();
   }
 
@@ -1282,6 +1559,7 @@
     updateHeaderUserLabel,
     refreshPrivateDataFromBackend,
     showView,
+    syncRoute,
     renderBrands,
     renderCategories,
     renderCatalog,

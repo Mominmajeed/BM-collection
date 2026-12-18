@@ -106,13 +106,15 @@
     );
   }
 
-  function switchUserTab(tabName) {
+  function switchUserTab(tabName, { sync = true } = {}) {
+    S.state.activeUserTab = tabName || "overview";
     document.querySelectorAll("[data-user-tab]").forEach((b) => {
       b.classList.toggle("active", b.dataset.userTab === tabName);
     });
     document.querySelectorAll(".user-tab-panel").forEach((p) => p.classList.add("hidden"));
     const target = document.getElementById(`user-tab-${tabName}`);
     if (target) target.classList.remove("hidden");
+    if (sync && S.syncRoute) S.syncRoute();
   }
 
   function renderOrderCards(orders) {
@@ -237,13 +239,15 @@
     return { valid: Number(order.total) === expectedTotal, expectedTotal };
   }
 
-  function switchAdminTab(tabName) {
+  function switchAdminTab(tabName, { sync = true } = {}) {
+    S.state.activeAdminTab = tabName || "analytics";
     document.querySelectorAll("[data-admin-tab]").forEach((b) => {
       b.classList.toggle("active", b.dataset.adminTab === tabName);
     });
     document.querySelectorAll(".admin-tab-panel").forEach((p) => p.classList.add("hidden"));
     const target = document.getElementById(`admin-tab-${tabName}`);
     if (target) target.classList.remove("hidden");
+    if (sync && S.syncRoute) S.syncRoute();
   }
 
   function syncAdminSelects() {
@@ -1013,6 +1017,8 @@
 
   window.BMDashboards = {
     renderUserDashboard,
-    renderAdminDashboard
+    renderAdminDashboard,
+    switchUserTab,
+    switchAdminTab
   };
 })();

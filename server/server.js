@@ -89,7 +89,10 @@ app.use((req, res, next) => {
 
 app.use(express.static(STATIC_ROOT, { extensions: ["html"] }));
 
-app.get("/", (req, res) => {
+app.get("*", (req, res) => {
+  if (req.path.startsWith("/api/") || req.path.startsWith("/assets/") || path.extname(req.path)) {
+    return res.status(404).send("Not found");
+  }
   res.sendFile(path.join(STATIC_ROOT, "index.html"));
 });
 
