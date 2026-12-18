@@ -1,13 +1,13 @@
-// Copies public storefront assets into ./public for Vercel static CDN output.
+// Copies public storefront assets into ./public (Vercel CDN) and ./server/public (Express bundle).
 // Never copies server/, api/, .env, or serviceAccountKey.json.
 const fs = require("fs");
 const path = require("path");
 
 const root = path.resolve(__dirname, "..");
-const outDir = path.join(root, "public");
-
-fs.rmSync(outDir, { recursive: true, force: true });
-fs.mkdirSync(outDir, { recursive: true });
+const targets = [
+  path.join(root, "public"),
+  path.join(root, "server", "public")
+];
 
 const filesToCopy = [
   "index.html",
@@ -20,17 +20,22 @@ const filesToCopy = [
   "firebase-service.js"
 ];
 
-for (const file of filesToCopy) {
-  const src = path.join(root, file);
-  if (fs.existsSync(src)) {
-    fs.copyFileSync(src, path.join(outDir, file));
+for (const outDir of targets) {
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+
+  for (const file of filesToCopy) {
+    const src = path.join(root, file);
+    if (fs.existsSync(src)) {
+      fs.copyFileSync(src, path.join(outDir, file));
+    }
+  }
+
+  const assetsSrc = path.join(root, "assets");
+  const assetsDest = path.join(outDir, "assets");
+  if (fs.existsSync(assetsSrc)) {
+    fs.cpSync(assetsSrc, assetsDest, { recursive: true });
   }
 }
 
-const assetsSrc = path.join(root, "assets");
-const assetsDest = path.join(outDir, "assets");
-if (fs.existsSync(assetsSrc)) {
-  fs.cpSync(assetsSrc, assetsDest, { recursive: true });
-}
-
-console.log("[BM Build] Prepared ./public static output for Vercel.");
+console.log("[BM Build] Prepared ./public and ./server/public static outputs.");

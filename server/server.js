@@ -18,8 +18,13 @@ const { isReady, getInitError } = require("./firebaseAdmin");
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const FRONTEND_ROOT = path.resolve(__dirname, "..");
-const PUBLIC_DIR = path.join(FRONTEND_ROOT, "public");
-const STATIC_ROOT = fs.existsSync(path.join(PUBLIC_DIR, "index.html")) ? PUBLIC_DIR : FRONTEND_ROOT;
+const SERVER_PUBLIC_DIR = path.join(__dirname, "public");
+const ROOT_PUBLIC_DIR = path.join(FRONTEND_ROOT, "public");
+const STATIC_ROOT = fs.existsSync(path.join(SERVER_PUBLIC_DIR, "index.html"))
+  ? SERVER_PUBLIC_DIR
+  : fs.existsSync(path.join(ROOT_PUBLIC_DIR, "index.html"))
+    ? ROOT_PUBLIC_DIR
+    : FRONTEND_ROOT;
 
 // Trust reverse proxy headers (Render / Railway / Nginx) for accurate rate-limiting
 app.set("trust proxy", 1);

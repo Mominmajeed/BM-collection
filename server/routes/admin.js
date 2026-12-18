@@ -18,7 +18,11 @@ const router = express.Router();
 router.use(requireAdmin);
 
 function loadDefaultsFromDataJs() {
-  const dataPath = path.join(__dirname, "..", "..", "data.js");
+  const candidates = [
+    path.join(__dirname, "..", "public", "data.js"),
+    path.join(__dirname, "..", "..", "data.js")
+  ];
+  const dataPath = candidates.find((p) => fs.existsSync(p));
   const code = fs.readFileSync(dataPath, "utf8");
   const sandbox = { window: {} };
   vm.runInNewContext(code, sandbox);
