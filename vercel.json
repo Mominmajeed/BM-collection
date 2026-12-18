@@ -3,6 +3,9 @@
   "buildCommand": "node scripts/build.js",
   "outputDirectory": "public",
   "functions": {
+    "server.js": {
+      "includeFiles": "server/**"
+    },
     "api/index.js": {
       "includeFiles": "server/**"
     }
