@@ -56,6 +56,15 @@
     return enabled && auth && auth.currentUser ? auth.currentUser.uid : null;
   }
 
+  async function getIdToken() {
+    if (!enabled || !auth || !auth.currentUser) return null;
+    try {
+      return await auth.currentUser.getIdToken();
+    } catch {
+      return null;
+    }
+  }
+
   function isAdminUser() {
     return Boolean(
       enabled &&
@@ -371,6 +380,7 @@
     isEnabled: () => enabled,
     getProjectId: () => window.BM_FIREBASE_CONFIG?.projectId || "",
     getCurrentUid,
+    getIdToken,
     isAdminUser,
     seedDefaultsIfEmpty,
     subscribePublicCatalog,

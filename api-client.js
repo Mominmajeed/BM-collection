@@ -1,0 +1,97 @@
+// ==========================================================================
+// BM COLLECTION — Backend API Client
+// If hosting frontend + backend together (localhost:3000 or Render), keep "".
+// If hosting frontend on Netlify and backend on Render, paste Render URL below.
+// ==========================================================================
+
+(function () {
+  window.BM_API_BASE = "";
+
+  let backendOnline = false;
+  let firebaseAdminReady = false;
+
+  function apiUrl(path) {
+    const base = String(window.BM_API_BASE || "").replace(/\/+$/, "");
+    return `${base}${path}`;
+  }
+
+  async function request(path, options = {}) {
+    const headers = {
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    };
+
+    if (window.BMFirebase && typeof window.BMFirebase.getIdToken === "function") {
+      const token = await window.BMFirebase.getIdToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    }
+
+    const res = await fetch(apiUrl(path), {
+      method: options.method || "GET",
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Request failed (${res.status})`);
+    }
+    return data;
+  }
+
+  async function checkHealth() {
+    try {
+      const data = await request("/api/health");
+      backendOnline = Boolean(data.ok);
+      firebaseAdminReady = Boolean(data.firebaseAdminReady);
+      return data;
+    } catch {
+      backendOnline = false;
+      firebaseAdminReady = false;
+      return { ok: false, firebaseAdminReady: false };
+    }
+  }
+
+  window.BMAPI = {
+    isBackendOnline: () => backendOnline,
+    isBackendDbReady: () => backendOnline && firebaseAdminReady,
+    checkHealth,
+    getCatalog: () => request("/api/catalog"),
+    quoteCart: (items, promoCode) =>
+      request("/api/cart/quote", { method: "POST", body: { items, promoCode } }),
+    placeOrder: (payload) =>
+      request("/api/orders", { method: "POST", body: payload }),
+    trackOrder: (orderId, phone) =>
+      request(`/api/orders/track/${encodeURIComponent(orderId)}?phone=${encodeURIComponent(phone || "")}`),
+    getUserOrders: () => request("/api/user/orders"),
+    getUserProfile: () => request("/api/user/profile"),
+    updateUserProfile: (payload) =>
+      request("/api/user/profile", { method: "PUT", body: payload }),
+    getAdminOverview: () => request("/api/admin/overview"),
+    createProduct: (payload) =>
+      request("/api/admin/products", { method: "POST", body: payload }),
+    updateProduct: (id, payload) =>
+      request(`/api/admin/products/${encodeURIComponent(id)}`, { method: "PUT", body: payload }),
+    deleteProduct: (id) =>
+      request(`/api/admin/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    saveBrand: (payload) =>
+      request("/api/admin/brands", { method: "POST", body: payload }),
+    deleteBrand: (name) =>
+      request(`/api/admin/brands/${encodeURIComponent(name)}`, { method: "DELETE" }),
+    saveCategory: (payload) =>
+      request("/api/admin/categories", { method: "POST", body: payload }),
+    deleteCategory: (name) =>
+      request(`/api/admin/categories/${encodeURIComponent(name)}`, { method: "DELETE" }),
+    updateOrderStatus: (orderId, status) =>
+      request(`/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
+        method: "PATCH",
+        body: { status }
+      }),
+    deleteOrder: (orderId) =>
+      request(`/api/admin/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" }),
+    seedDefaults: (force = false) =>
+      request("/api/admin/seed", { method: "POST", body: { force } })
+  };
+})();

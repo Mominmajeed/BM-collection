@@ -1,0 +1,208 @@
+// ==========================================================================
+// BM COLLECTION — Public Storefront & Order Placement API Routes
+// ==========================================================================
+
+const express = require("express");
+const crypto = require("crypto");
+const rateLimit = require("express-rate-limit");
+const {
+  ALLOWED_PAYMENT_METHODS,
+  ADMIN_EMAIL,
+  normalizePhone
+} = require("../config");
+const {
+  COLLECTIONS,
+  getDb,
+  isReady,
+  getInitError,
+  requireBackendReady,
+  optionalAuth
+} = require("../firebaseAdmin");
+const { calculateOrderQuote } = require("../pricing");
+
+const router = express.Router();
+
+const orderLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many orders from this IP. Please wait a few minutes or order via WhatsApp." }
+});
+
+const trackLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many tracking attempts. Please try again shortly." }
+});
+
+router.get("/health", (req, res) => {
+  res.json({
+    ok: true,
+    firebaseAdminReady: isReady(),
+    error: isReady() ? null : getInitError()
+  });
+});
+
+// Public catalog (products, brands, categories)
+router.get("/catalog", requireBackendReady, async (req, res, next) => {
+  try {
+    const db = getDb();
+    const [prodSnap, brandSnap, catSnap] = await Promise.all([
+      db.collection(COLLECTIONS.PRODUCTS).orderBy("createdAt", "desc").get(),
+      db.collection(COLLECTIONS.BRANDS).orderBy("order", "asc").get(),
+      db.collection(COLLECTIONS.CATEGORIES).orderBy("order", "asc").get()
+    ]);
+
+    res.json({
+      products: prodSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      brands: brandSnap.docs.map((d) => d.data()),
+      categories: catSnap.docs.map((d) => d.data())
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Authoritative server-side cart & promo quote
+router.post("/cart/quote", requireBackendReady, async (req, res, next) => {
+  try {
+    const { items, promoCode } = req.body || {};
+    const quote = await calculateOrderQuote(items, promoCode);
+    const promoInput = String(promoCode || "").trim();
+
+    res.json({
+      ...quote,
+      promoInvalid: Boolean(promoInput && !quote.promoApplied)
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Secure server-side order creation
+router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (req, res, next) => {
+  try {
+    const { items, promoCode, customer, phone, city, payment, address, notes } = req.body || {};
+
+    const cleanCustomer = String(customer || "").trim();
+    const cleanPhone = String(phone || "").trim();
+    const cleanCity = String(city || "").trim();
+    const cleanPayment = String(payment || "").trim();
+    const cleanAddress = String(address || "").trim();
+    const cleanNotes = String(notes || "").trim().slice(0, 300);
+
+    if (cleanCustomer.length < 2 || cleanCustomer.length > 80) {
+      return res.status(400).json({ error: "Please enter a valid full name." });
+    }
+    if (normalizePhone(cleanPhone).length < 10 || normalizePhone(cleanPhone).length > 15) {
+      return res.status(400).json({ error: "Please enter a valid Pakistani mobile number." });
+    }
+    if (cleanCity.length < 2 || cleanCity.length > 60) {
+      return res.status(400).json({ error: "Please select a valid city." });
+    }
+    if (cleanAddress.length < 6 || cleanAddress.length > 300) {
+      return res.status(400).json({ error: "Please enter your complete delivery address." });
+    }
+    if (!ALLOWED_PAYMENT_METHODS.includes(cleanPayment)) {
+      return res.status(400).json({ error: "Invalid payment method selected." });
+    }
+
+    const quote = await calculateOrderQuote(items, promoCode);
+    if (!quote.items.length || quote.total <= 0) {
+      return res.status(400).json({ error: "Your shopping bag is empty." });
+    }
+
+    const db = getDb();
+    let orderId = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const candidate = "BM-" + crypto.randomInt(100000, 999999);
+      const existing = await db.collection(COLLECTIONS.ORDERS).doc(candidate).get();
+      if (!existing.exists) {
+        orderId = candidate;
+        break;
+      }
+    }
+    if (!orderId) {
+      orderId = "BM-" + Date.now().toString().slice(-6);
+    }
+
+    const now = Date.now();
+    const orderRecord = {
+      orderId,
+      userId: req.user ? req.user.uid : null,
+      userEmail: req.user ? req.user.email || null : null,
+      date: new Date(now).toLocaleString("en-PK"),
+      createdAt: now,
+      customer: cleanCustomer,
+      phone: cleanPhone,
+      phoneDigits: normalizePhone(cleanPhone),
+      city: cleanCity,
+      payment: cleanPayment,
+      address: cleanAddress,
+      notes: cleanNotes,
+      promoApplied: quote.promoApplied,
+      promoCode: quote.promoCode,
+      items: quote.items,
+      subtotal: quote.subtotal,
+      discount: quote.discount,
+      shipping: quote.shipping,
+      total: quote.total,
+      priceVerified: true,
+      status: "Pending Confirmation"
+    };
+
+    await db.collection(COLLECTIONS.ORDERS).doc(orderId).set(orderRecord);
+
+    res.status(201).json({ order: orderRecord });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Secure order tracking: requires matching phone number OR authenticated owner/admin token
+router.get("/orders/track/:orderId", trackLimiter, requireBackendReady, optionalAuth, async (req, res, next) => {
+  try {
+    const orderId = String(req.params.orderId || "").trim().toUpperCase();
+    const phoneQuery = normalizePhone(req.query.phone || "");
+
+    const doc = await getDb().collection(COLLECTIONS.ORDERS).doc(orderId).get();
+    if (!doc.exists) {
+      return res.status(404).json({ error: `No order found with ID ${orderId}.` });
+    }
+
+    const order = doc.data();
+    const isAdmin = Boolean(req.user && (req.user.email || "").toLowerCase() === ADMIN_EMAIL);
+    const isOwner = Boolean(req.user && order.userId && order.userId === req.user.uid);
+    const phoneMatches = Boolean(
+      phoneQuery &&
+        phoneQuery.length >= 10 &&
+        (order.phoneDigits || normalizePhone(order.phone)) === phoneQuery
+    );
+
+    if (!isAdmin && !isOwner && !phoneMatches) {
+      return res.status(403).json({
+        error: "Enter the mobile number used on this order to view its tracking details."
+      });
+    }
+
+    res.json({
+      order: {
+        orderId: order.orderId,
+        status: order.status,
+        customer: order.customer,
+        city: order.city,
+        payment: order.payment,
+        total: order.total,
+        date: order.date,
+        items: order.items
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;

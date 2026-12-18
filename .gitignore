@@ -1,5 +1,10 @@
 .DS_Store
 Thumbs.db
 *.log
+.env
+server/.env
+server/serviceAccountKey.json
+serviceAccountKey.json
 node_modules/
+server/node_modules/
 .firebase/

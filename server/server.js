@@ -1,0 +1,101 @@
+// ==========================================================================
+// BM COLLECTION — Production Express Backend & Static Storefront Server
+// ==========================================================================
+
+const path = require("path");
+require("dotenv").config({ path: path.join(__dirname, ".env") });
+
+const express = require("express");
+const cors = require("cors");
+const helmet = require("helmet");
+
+const publicRoutes = require("./routes/public");
+const userRoutes = require("./routes/user");
+const adminRoutes = require("./routes/admin");
+const { isReady, getInitError } = require("./firebaseAdmin");
+
+const app = express();
+const PORT = Number(process.env.PORT) || 3000;
+const FRONTEND_ROOT = path.resolve(__dirname, "..");
+
+// Trust reverse proxy headers (Render / Railway / Nginx) for accurate rate-limiting
+app.set("trust proxy", 1);
+
+// Security Headers & Content Security Policy
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "https://www.gstatic.com", "https://apis.google.com"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+        imgSrc: ["'self'", "data:", "https:", "http:"],
+        connectSrc: [
+          "'self'",
+          "https://*.googleapis.com",
+          "https://*.firebaseio.com",
+          "https://*.cloudfunctions.net",
+          "wss://*.firebaseio.com"
+        ],
+        frameSrc: ["'self'", "https://*.firebaseapp.com"],
+        objectSrc: ["'none'"]
+      }
+    }
+  })
+);
+
+// CORS for separated frontend/backend hosting (e.g. Netlify + Render)
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || !allowedOrigins.length || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("Origin not allowed by CORS"));
+    },
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
+  })
+);
+
+app.use(express.json({ limit: "2mb" }));
+
+// API Routes (all business logic lives here)
+app.use("/api", publicRoutes);
+app.use("/api/user", userRoutes);
+app.use("/api/admin", adminRoutes);
+
+// Never expose server/ or hidden dotfiles via static file serving
+app.use((req, res, next) => {
+  if (req.path.startsWith("/server") || req.path.includes("/.")) {
+    return res.status(404).send("Not found");
+  }
+  next();
+});
+
+app.use(express.static(FRONTEND_ROOT, { extensions: ["html"] }));
+
+app.use((err, req, res, next) => {
+  const status = err.status || 500;
+  if (status >= 500) {
+    console.error("[BM Backend Error]", err);
+  }
+  res.status(status).json({
+    error: err.message || "Internal server error"
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`[BM Collection] Server running at http://localhost:${PORT}`);
+  if (!isReady()) {
+    console.warn(`[BM Collection] WARNING: ${getInitError()}`);
+  } else {
+    console.log("[BM Collection] Firebase Admin SDK connected.");
+  }
+});

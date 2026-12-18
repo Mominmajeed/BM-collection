@@ -461,13 +461,20 @@
 
   function updateFirebaseStatusPill() {
     if (!el.firebaseStatusPill) return;
+    const api = window.BMAPI;
     const fb = window.BMFirebase;
-    if (fb && fb.isEnabled()) {
+    if (api && api.isBackendDbReady()) {
       el.firebaseStatusPill.className = "status-pill delivered";
-      el.firebaseStatusPill.textContent = `Firebase Live (${fb.getProjectId()})`;
-    } else {
+      el.firebaseStatusPill.textContent = `Backend + Firebase Live (${fb ? fb.getProjectId() : "API"})`;
+    } else if (api && api.isBackendOnline()) {
       el.firebaseStatusPill.className = "status-pill pending";
-      el.firebaseStatusPill.textContent = "Local Demo Mode (Add firebase-config.js)";
+      el.firebaseStatusPill.textContent = "Backend Online — Add serviceAccountKey.json";
+    } else if (fb && fb.isEnabled()) {
+      el.firebaseStatusPill.className = "status-pill pending";
+      el.firebaseStatusPill.textContent = "Firebase Only (Start Node Backend)";
+    } else {
+      el.firebaseStatusPill.className = "status-pill cancelled";
+      el.firebaseStatusPill.textContent = "Backend Offline";
     }
   }
 
@@ -563,25 +570,34 @@
 
     if (!payload.sizes.length) payload.sizes = ["Free Size"];
 
-    let savedProduct;
-    if (editingId) {
-      const idx = S.state.products.findIndex((p) => p.id === editingId);
-      if (idx !== -1) {
-        S.state.products[idx] = { ...S.state.products[idx], ...payload };
-        savedProduct = S.state.products[idx];
+    let savedProduct = null;
+    if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+      try {
+        const res = editingId
+          ? await window.BMAPI.updateProduct(editingId, payload)
+          : await window.BMAPI.createProduct(payload);
+        savedProduct = res.product;
+      } catch (err) {
+        S.showToast(err.message || "Failed to save product on backend");
+        return;
       }
     } else {
-      savedProduct = { id: "bm-" + Date.now(), createdAt: Date.now(), ...payload };
-      S.state.products.unshift(savedProduct);
+      savedProduct = { id: editingId || "bm-" + Date.now(), createdAt: Date.now(), ...payload };
+      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        try {
+          await window.BMFirebase.saveProduct(savedProduct);
+        } catch (err) {
+          S.showToast(err.message || "Cloud sync failed");
+          return;
+        }
+      }
     }
 
-    if (savedProduct && window.BMFirebase && window.BMFirebase.isEnabled()) {
-      try {
-        await window.BMFirebase.saveProduct(savedProduct);
-      } catch (err) {
-        console.error("Firestore saveProduct error:", err);
-        S.showToast("Cloud sync failed — saved locally");
-      }
+    if (editingId) {
+      const idx = S.state.products.findIndex((p) => p.id === editingId);
+      if (idx !== -1) S.state.products[idx] = savedProduct;
+    } else {
+      S.state.products.unshift(savedProduct);
     }
 
     S.saveToStorage(S.STORAGE_KEYS.PRODUCTS, S.state.products);
@@ -595,44 +611,30 @@
   // Bind Events
   // ========================================================================
   function bindDashboardEvents() {
-    // User Auth
+    // User Auth (Strict Firebase Authentication — no plaintext local fallback)
     el.userLoginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const loginId = document.getElementById("loginEmail").value.trim();
       const pass = document.getElementById("loginPassword").value;
 
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-        try {
-          const profile = await window.BMFirebase.loginUser(loginId, pass);
-          if (profile) {
-            if (!S.state.users.some((u) => u.id === profile.id)) S.state.users.push(profile);
-            S.state.currentUserId = profile.id;
-            S.savePrivateToStorage(S.STORAGE_KEYS.USERS, S.state.users);
-            S.savePrivateToStorage(S.STORAGE_KEYS.CURRENT_USER, profile.id);
-            el.userLoginForm.reset();
-            S.showToast(`Welcome back, ${profile.name}!`);
-            renderUserDashboard();
-            return;
-          }
-        } catch (err) {
-          S.showToast(err.message || "Firebase sign-in failed");
-          return;
-        }
-      }
-
-      const lowerId = loginId.toLowerCase();
-      const user = S.state.users.find(
-        (u) => (u.email.toLowerCase() === lowerId || u.phone === loginId) && u.password === pass
-      );
-      if (!user) {
-        S.showToast("Invalid email or password");
+      if (!window.BMFirebase || !window.BMFirebase.isEnabled()) {
+        S.showToast("Authentication service unavailable. Please configure Firebase.");
         return;
       }
-      S.state.currentUserId = user.id;
-      S.savePrivateToStorage(S.STORAGE_KEYS.CURRENT_USER, user.id);
-      el.userLoginForm.reset();
-      S.showToast(`Welcome back, ${user.name}!`);
-      renderUserDashboard();
+
+      try {
+        const profile = await window.BMFirebase.loginUser(loginId, pass);
+        if (profile) {
+          S.state.currentUserId = profile.id;
+          S.state.users = [profile];
+          await S.refreshPrivateDataFromBackend();
+          el.userLoginForm.reset();
+          S.showToast(`Welcome back, ${profile.name}!`);
+          renderUserDashboard();
+        }
+      } catch (err) {
+        S.showToast(err.message || "Sign-in failed");
+      }
     });
 
     el.userRegisterForm.addEventListener("submit", async (e) => {
@@ -643,45 +645,24 @@
       const city = document.getElementById("regCity").value.trim();
       const password = document.getElementById("regPassword").value;
 
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-        try {
-          const profile = await window.BMFirebase.registerUser({ name, phone, email, city, password });
-          if (profile) {
-            S.state.users.push(profile);
-            S.state.currentUserId = profile.id;
-            S.savePrivateToStorage(S.STORAGE_KEYS.USERS, S.state.users);
-            S.savePrivateToStorage(S.STORAGE_KEYS.CURRENT_USER, profile.id);
-            el.userRegisterForm.reset();
-            S.showToast(`Account created in Firebase! Welcome, ${profile.name}`);
-            renderUserDashboard();
-            return;
-          }
-        } catch (err) {
-          S.showToast(err.message || "Registration failed");
-          return;
-        }
-      }
-
-      if (S.state.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
-        S.showToast("An account with this email already exists");
+      if (!window.BMFirebase || !window.BMFirebase.isEnabled()) {
+        S.showToast("Authentication service unavailable. Please configure Firebase.");
         return;
       }
-      const newUser = {
-        id: "cust-" + Date.now(),
-        name,
-        phone,
-        email,
-        city,
-        address: "",
-        password
-      };
-      S.state.users.push(newUser);
-      S.state.currentUserId = newUser.id;
-      S.savePrivateToStorage(S.STORAGE_KEYS.USERS, S.state.users);
-      S.savePrivateToStorage(S.STORAGE_KEYS.CURRENT_USER, newUser.id);
-      el.userRegisterForm.reset();
-      S.showToast(`Welcome to BM Collection, ${newUser.name}!`);
-      renderUserDashboard();
+
+      try {
+        const profile = await window.BMFirebase.registerUser({ name, phone, email, city, password });
+        if (profile) {
+          S.state.currentUserId = profile.id;
+          S.state.users = [profile];
+          await S.refreshPrivateDataFromBackend();
+          el.userRegisterForm.reset();
+          S.showToast(`Account created! Welcome, ${profile.name}`);
+          renderUserDashboard();
+        }
+      } catch (err) {
+        S.showToast(err.message || "Registration failed");
+      }
     });
 
     el.userLogoutBtn.addEventListener("click", async () => {
@@ -716,24 +697,25 @@
       e.preventDefault();
       const user = S.getCurrentUser();
       if (!user) return;
-      user.name = document.getElementById("profName").value.trim();
-      user.phone = document.getElementById("profPhone").value.trim();
-      user.email = document.getElementById("profEmail").value.trim();
-      user.city = document.getElementById("profCity").value.trim();
-      user.address = document.getElementById("profAddress").value.trim();
+      const updates = {
+        name: document.getElementById("profName").value.trim(),
+        phone: document.getElementById("profPhone").value.trim(),
+        email: user.email,
+        city: document.getElementById("profCity").value.trim(),
+        address: document.getElementById("profAddress").value.trim()
+      };
 
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-        try {
-          await window.BMFirebase.updateUserProfile(user.id, {
-            name: user.name,
-            phone: user.phone,
-            email: user.email,
-            city: user.city,
-            address: user.address
-          });
-        } catch (err) {
-          console.warn("Firestore profile update error:", err);
+      try {
+        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+          const res = await window.BMAPI.updateUserProfile(updates);
+          Object.assign(user, res.profile || updates);
+        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+          await window.BMFirebase.updateUserProfile(user.id, updates);
+          Object.assign(user, updates);
         }
+      } catch (err) {
+        S.showToast(err.message || "Could not update profile");
+        return;
       }
 
       S.savePrivateToStorage(S.STORAGE_KEYS.USERS, S.state.users);
@@ -751,6 +733,7 @@
 
       try {
         await window.BMFirebase.loginAdmin(email, pass);
+        await S.refreshPrivateDataFromBackend();
         el.adminLoginForm.reset();
         S.showToast("Admin Dashboard unlocked via Firebase Auth");
         renderAdminDashboard();
@@ -825,15 +808,23 @@
     el.adminInvSearch.addEventListener("input", renderAdminInventory);
 
     el.resetDemoDataBtn.addEventListener("click", async () => {
-      S.state.products = structuredClone(window.BM_DEFAULTS.products);
-      S.state.brands = structuredClone(window.BM_DEFAULTS.brands);
-      S.state.categories = structuredClone(window.BM_DEFAULTS.categories);
-
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+      if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
         try {
-          await window.BMFirebase.seedDefaultsIfEmpty(true);
+          await window.BMAPI.seedDefaults(true);
+          const cat = await window.BMAPI.getCatalog();
+          S.state.products = cat.products || [];
+          S.state.brands = cat.brands || [];
+          S.state.categories = cat.categories || [];
         } catch (err) {
-          console.error("Firestore seed error:", err);
+          S.showToast(err.message || "Seed failed");
+          return;
+        }
+      } else {
+        S.state.products = structuredClone(window.BM_DEFAULTS.products);
+        S.state.brands = structuredClone(window.BM_DEFAULTS.brands);
+        S.state.categories = structuredClone(window.BM_DEFAULTS.categories);
+        if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+          try { await window.BMFirebase.seedDefaultsIfEmpty(true); } catch {}
         }
       }
 
@@ -853,8 +844,15 @@
       if (edit) startEditProduct(edit.dataset.adminEdit);
       if (del) {
         const delId = del.dataset.adminDel;
-        if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-          try { await window.BMFirebase.deleteProduct(delId); } catch {}
+        try {
+          if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+            await window.BMAPI.deleteProduct(delId);
+          } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+            await window.BMFirebase.deleteProduct(delId);
+          }
+        } catch (err) {
+          S.showToast(err.message || "Failed to delete product");
+          return;
         }
         S.state.products = S.state.products.filter((p) => p.id !== delId);
         S.saveToStorage(S.STORAGE_KEYS.PRODUCTS, S.state.products);
@@ -871,10 +869,18 @@
       if (!sel) return;
       const order = S.state.orders.find((o) => o.orderId === sel.dataset.orderStatus);
       if (order) {
-        order.status = sel.value;
-        if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-          try { await window.BMFirebase.updateOrderStatus(order.orderId, sel.value); } catch {}
+        try {
+          if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+            await window.BMAPI.updateOrderStatus(order.orderId, sel.value);
+          } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+            await window.BMFirebase.updateOrderStatus(order.orderId, sel.value);
+          }
+        } catch (err) {
+          S.showToast(err.message || "Failed to update order status");
+          renderAdminOrders();
+          return;
         }
+        order.status = sel.value;
         S.savePrivateToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
         renderAdminDashboard();
         S.showToast(`Order ${order.orderId} marked as ${sel.value}`);
@@ -884,8 +890,15 @@
       const del = e.target.closest("[data-order-del]");
       if (!del) return;
       const orderId = del.dataset.orderDel;
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-        try { await window.BMFirebase.deleteOrder(orderId); } catch {}
+      try {
+        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+          await window.BMAPI.deleteOrder(orderId);
+        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+          await window.BMFirebase.deleteOrder(orderId);
+        }
+      } catch (err) {
+        S.showToast(err.message || "Failed to delete order");
+        return;
       }
       S.state.orders = S.state.orders.filter((o) => o.orderId !== orderId);
       S.savePrivateToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
@@ -902,11 +915,18 @@
         S.showToast("Brand already exists");
         return;
       }
-      const brandObj = { name, tagline: "Partner Brand" };
-      S.state.brands.push(brandObj);
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-        try { await window.BMFirebase.saveBrand(brandObj, S.state.brands.length); } catch {}
+      const brandObj = { name, tagline: "Partner Brand", order: S.state.brands.length };
+      try {
+        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+          await window.BMAPI.saveBrand(brandObj);
+        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+          await window.BMFirebase.saveBrand(brandObj, S.state.brands.length);
+        }
+      } catch (err) {
+        S.showToast(err.message || "Failed to add brand");
+        return;
       }
+      S.state.brands.push(brandObj);
       S.saveToStorage(S.STORAGE_KEYS.BRANDS, S.state.brands);
       el.newBrandName.value = "";
       S.renderBrands();
@@ -918,8 +938,15 @@
       const btn = e.target.closest("[data-del-brand]");
       if (!btn) return;
       const name = btn.dataset.delBrand;
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-        try { await window.BMFirebase.deleteBrand(name); } catch {}
+      try {
+        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+          await window.BMAPI.deleteBrand(name);
+        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+          await window.BMFirebase.deleteBrand(name);
+        }
+      } catch (err) {
+        S.showToast(err.message || "Failed to remove brand");
+        return;
       }
       S.state.brands = S.state.brands.filter((b) => b.name !== name);
       S.saveToStorage(S.STORAGE_KEYS.BRANDS, S.state.brands);
@@ -939,12 +966,20 @@
       const catObj = {
         name,
         subtitle: "Curated Collection",
-        image: "assets/images/stitched-emerald.jpg"
+        image: "assets/images/stitched-emerald.jpg",
+        order: S.state.categories.length
       };
-      S.state.categories.push(catObj);
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-        try { await window.BMFirebase.saveCategory(catObj, S.state.categories.length); } catch {}
+      try {
+        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+          await window.BMAPI.saveCategory(catObj);
+        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+          await window.BMFirebase.saveCategory(catObj, S.state.categories.length);
+        }
+      } catch (err) {
+        S.showToast(err.message || "Failed to add category");
+        return;
       }
+      S.state.categories.push(catObj);
       S.saveToStorage(S.STORAGE_KEYS.CATEGORIES, S.state.categories);
       el.newCategoryName.value = "";
       S.renderCategories();
@@ -956,8 +991,15 @@
       const btn = e.target.closest("[data-del-cat]");
       if (!btn) return;
       const name = btn.dataset.delCat;
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-        try { await window.BMFirebase.deleteCategory(name); } catch {}
+      try {
+        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+          await window.BMAPI.deleteCategory(name);
+        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+          await window.BMFirebase.deleteCategory(name);
+        }
+      } catch (err) {
+        S.showToast(err.message || "Failed to remove category");
+        return;
       }
       S.state.categories = S.state.categories.filter((c) => c.name !== name);
       S.saveToStorage(S.STORAGE_KEYS.CATEGORIES, S.state.categories);

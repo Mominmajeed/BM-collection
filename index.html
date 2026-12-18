@@ -758,7 +758,7 @@
 
     <div class="drawer-footer" id="cartFooter">
       <div class="promo-row">
-        <input type="text" id="promoCodeInput" placeholder="Promo code (try BM10)" />
+        <input type="text" id="promoCodeInput" placeholder="Enter promo code" />
         <button class="btn btn-outline btn-sm" id="applyPromoBtn">Apply</button>
       </div>
       <div class="summary-line">
@@ -766,7 +766,7 @@
         <strong id="cartSubtotal">PKR 0</strong>
       </div>
       <div class="summary-line discount hidden" id="discountLine">
-        <span>Discount (BM10)</span>
+        <span id="discountLabel">Discount</span>
         <strong id="cartDiscount">- PKR 0</strong>
       </div>
       <div class="summary-line">
@@ -877,10 +877,13 @@
       <span class="eyebrow">BM Collection Dispatch</span>
       <h2>Track Your Order</h2>
       <p style="font-size:0.88rem; color:var(--ink-secondary); margin:0.35rem 0 1rem;">
-        Enter your Order ID (e.g. <strong>BM-123456</strong>) to view your live delivery status.
+        Enter your Order ID and the mobile number used at checkout to view your live delivery status.
       </p>
-      <form id="trackOrderForm" class="inline-form">
-        <input type="text" id="trackOrderInput" required placeholder="Enter Order ID (e.g. BM-123456)" />
+      <form id="trackOrderForm" class="admin-form" style="margin-top:0;">
+        <div class="form-row">
+          <input type="text" id="trackOrderInput" required placeholder="Order ID (e.g. BM-123456)" />
+          <input type="tel" id="trackOrderPhone" required placeholder="Mobile (03XX-XXXXXXX)" />
+        </div>
         <button type="submit" class="btn btn-primary btn-sm">Check Status</button>
       </form>
       <div id="trackOrderResult" style="margin-top:1rem;"></div>
@@ -898,6 +901,7 @@
   <script src="data.js"></script>
   <script src="firebase-config.js"></script>
   <script src="firebase-service.js"></script>
+  <script src="api-client.js"></script>
   <script src="app.js"></script>
   <script src="dashboards.js"></script>
 </body>

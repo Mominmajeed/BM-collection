@@ -91,6 +91,9 @@
       saleOnly: false
     },
     promoApplied: false,
+    promoCode: "",
+    promoLabel: null,
+    serverQuote: null,
     quickViewProductId: null,
     quickViewSelectedSize: null,
     quickViewQty: 1,
@@ -148,6 +151,7 @@
     applyPromoBtn: document.getElementById("applyPromoBtn"),
     cartSubtotal: document.getElementById("cartSubtotal"),
     discountLine: document.getElementById("discountLine"),
+    discountLabel: document.getElementById("discountLabel"),
     cartDiscount: document.getElementById("cartDiscount"),
     cartShipping: document.getElementById("cartShipping"),
     cartTotal: document.getElementById("cartTotal"),
@@ -176,6 +180,7 @@
     closeTrackOrderBtn: document.getElementById("closeTrackOrderBtn"),
     trackOrderForm: document.getElementById("trackOrderForm"),
     trackOrderInput: document.getElementById("trackOrderInput"),
+    trackOrderPhone: document.getElementById("trackOrderPhone"),
     trackOrderResult: document.getElementById("trackOrderResult"),
 
     toastContainer: document.getElementById("toastContainer")
@@ -452,6 +457,7 @@
 
     saveToStorage(STORAGE_KEYS.CART, state.cart);
     renderCart();
+    syncServerQuote();
     showToast(`Added "${product.title}" (${chosenSize}) to bag`);
   }
 
@@ -462,12 +468,14 @@
     if (item.qty <= 0) state.cart.splice(index, 1);
     saveToStorage(STORAGE_KEYS.CART, state.cart);
     renderCart();
+    syncServerQuote();
   }
 
   function removeCartItem(index) {
     state.cart.splice(index, 1);
     saveToStorage(STORAGE_KEYS.CART, state.cart);
     renderCart();
+    syncServerQuote();
   }
 
   function getVerifiedCartItems() {
@@ -489,14 +497,47 @@
     return verified;
   }
 
+  async function syncServerQuote() {
+    if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) return null;
+    if (!state.cart.length) {
+      state.serverQuote = null;
+      state.promoApplied = false;
+      state.promoLabel = null;
+      renderCart();
+      return null;
+    }
+
+    try {
+      const payloadItems = state.cart.map((i) => ({ id: i.id, size: i.size, qty: i.qty }));
+      const quote = await window.BMAPI.quoteCart(payloadItems, state.promoCode);
+      state.serverQuote = quote;
+      state.cart = quote.items || [];
+      state.promoApplied = Boolean(quote.promoApplied);
+      state.promoLabel = quote.promoLabel || null;
+      saveToStorage(STORAGE_KEYS.CART, state.cart);
+      renderCart();
+      return quote;
+    } catch (err) {
+      console.warn("Server quote warning:", err.message);
+      return null;
+    }
+  }
+
   function getCartTotals() {
     const items = getVerifiedCartItems();
+    if (state.serverQuote && Array.isArray(state.serverQuote.items) && items.length) {
+      return {
+        items: state.serverQuote.items,
+        subtotal: state.serverQuote.subtotal,
+        discount: state.serverQuote.discount,
+        shipping: state.serverQuote.shipping,
+        total: state.serverQuote.total,
+        promoLabel: state.serverQuote.promoLabel
+      };
+    }
     const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
-    const discount = state.promoApplied ? Math.round(subtotal * 0.1) : 0;
-    const afterDiscount = subtotal - discount;
-    const shipping = subtotal === 0 || afterDiscount >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
-    const total = afterDiscount + shipping;
-    return { items, subtotal, discount, shipping, total };
+    const shipping = subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
+    return { items, subtotal, discount: 0, shipping, total: subtotal + shipping, promoLabel: null };
   }
 
   function renderCart() {
@@ -555,6 +596,7 @@
     el.cartSubtotal.textContent = formatPKR(subtotal);
     if (discount > 0) {
       el.discountLine.classList.remove("hidden");
+      if (el.discountLabel) el.discountLabel.textContent = state.promoLabel || "Discount";
       el.cartDiscount.textContent = "- " + formatPKR(discount);
     } else {
       el.discountLine.classList.add("hidden");
@@ -710,11 +752,13 @@
   // ========================================================================
   // COD Checkout & Order Confirmation (Auto-fills from Logged-in User)
   // ========================================================================
-  function openCheckout() {
+  async function openCheckout() {
     if (!state.cart.length) {
       showToast("Your shopping bag is empty");
       return;
     }
+
+    await syncServerQuote();
 
     const user = getCurrentUser();
     if (user) {
@@ -726,10 +770,10 @@
       if (!document.getElementById("custAddress").value) document.getElementById("custAddress").value = user.address || "";
     }
 
-    const { subtotal, discount, shipping, total } = getCartTotals();
+    const { subtotal, discount, shipping, total, promoLabel } = getCartTotals();
     el.checkoutSummaryBox.innerHTML = `
       <div class="summary-line"><span>Items (${state.cart.reduce((s, i) => s + i.qty, 0)})</span><strong>${formatPKR(subtotal)}</strong></div>
-      ${discount ? `<div class="summary-line discount"><span>Promo (BM10)</span><strong>- ${formatPKR(discount)}</strong></div>` : ""}
+      ${discount ? `<div class="summary-line discount"><span>${escapeHtml(promoLabel || "Discount")}</span><strong>- ${formatPKR(discount)}</strong></div>` : ""}
       <div class="summary-line"><span>Nationwide Delivery</span><strong>${shipping === 0 ? "FREE" : formatPKR(shipping)}</strong></div>
       <div class="summary-line total" style="margin-top:0.4rem;"><span>Total Payable</span><strong>${formatPKR(total)}</strong></div>
     `;
@@ -740,57 +784,60 @@
 
   async function handlePlaceOrder(e) {
     e.preventDefault();
-    const { items: verifiedItems, total } = getCartTotals();
-    if (!verifiedItems.length || total <= 0) {
+    const { items: verifiedItems } = getCartTotals();
+    if (!verifiedItems.length) {
       showToast("Your shopping bag is empty");
       return;
     }
 
-    const orderId = "BM-" + Math.floor(100000 + Math.random() * 900000);
-    const user = getCurrentUser();
+    const customer = document.getElementById("custName").value.trim();
+    const phone = document.getElementById("custPhone").value.trim();
+    const city = document.getElementById("custCity").value;
+    const payment = document.getElementById("custPayment").value;
+    const address = document.getElementById("custAddress").value.trim();
+    const notes = document.getElementById("custNotes").value.trim();
 
-    const fbEnabled = isCloudMode();
-    const authUid = fbEnabled ? window.BMFirebase.getCurrentUid() : (user ? user.id : null);
-
-    const newOrder = {
-      orderId,
-      userId: authUid,
-      userEmail: user ? user.email : null,
-      date: new Date().toLocaleString("en-PK"),
-      customer: document.getElementById("custName").value.trim(),
-      phone: document.getElementById("custPhone").value.trim(),
-      city: document.getElementById("custCity").value,
-      payment: document.getElementById("custPayment").value,
-      address: document.getElementById("custAddress").value.trim(),
-      notes: document.getElementById("custNotes").value.trim(),
-      promoApplied: state.promoApplied,
-      items: verifiedItems,
-      total,
-      status: "Pending Confirmation"
-    };
-
-    if (fbEnabled) {
-      try {
-        await window.BMFirebase.createOrder(newOrder);
-      } catch (err) {
-        console.error("Firestore order error:", err);
-        showToast("Order submission failed — please check your details and try again");
-        return;
-      }
+    if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+      showToast("Backend server is required to place verified orders.");
+      return;
     }
+
+    let createdOrder;
+    try {
+      const res = await window.BMAPI.placeOrder({
+        items: verifiedItems.map((i) => ({ id: i.id, size: i.size, qty: i.qty })),
+        promoCode: state.promoCode,
+        customer,
+        phone,
+        city,
+        payment,
+        address,
+        notes
+      });
+      createdOrder = res.order;
+    } catch (err) {
+      showToast(err.message || "Order submission failed");
+      return;
+    }
+
+    const orderId = createdOrder.orderId;
+    const total = createdOrder.total;
 
     if (!state.orders.some((o) => o.orderId === orderId)) {
-      state.orders.unshift(newOrder);
+      state.orders.unshift(createdOrder);
     }
-    savePrivateToStorage(STORAGE_KEYS.ORDERS, state.orders);
 
-    const waSummary = newOrder.items
+    const waSummary = createdOrder.items
       .map((i) => `- ${i.brand} | ${i.title} (${i.size}) x${i.qty} = ${formatPKR(i.price * i.qty)}`)
       .join("\n");
-    const waText = `Assalam-o-Alaikum BM Collection! New Order *${orderId}*\nName: ${newOrder.customer}\nPhone: ${newOrder.phone}\nCity: ${newOrder.city}\nAddress: ${newOrder.address}\nPayment: ${newOrder.payment}\n\nItems:\n${waSummary}\n\nTotal: ${formatPKR(total)}`;
+    const waText = `Assalam-o-Alaikum BM Collection! New Order *${orderId}*\nName: ${createdOrder.customer}\nPhone: ${createdOrder.phone}\nCity: ${createdOrder.city}\nAddress: ${createdOrder.address}\nPayment: ${createdOrder.payment}\n\nItems:\n${waSummary}\n\nTotal: ${formatPKR(total)}`;
 
     state.cart = [];
     state.promoApplied = false;
+    state.promoCode = "";
+    state.promoLabel = null;
+    state.serverQuote = null;
+    if (el.promoCodeInput) el.promoCodeInput.value = "";
     saveToStorage(STORAGE_KEYS.CART, state.cart);
     renderCart();
 
@@ -799,9 +846,9 @@
     el.orderSuccessContainer.innerHTML = `
       <div class="success-icon">✓</div>
       <span class="eyebrow">Order Confirmed</span>
-      <h2>Thank You, ${escapeHtml(newOrder.customer)}!</h2>
+      <h2>Thank You, ${escapeHtml(createdOrder.customer)}!</h2>
       <p style="margin: 0.6rem 0 1.1rem; color: var(--ink-secondary);">
-        Your order <strong>${orderId}</strong> for <strong>${formatPKR(total)}</strong> (${escapeHtml(newOrder.payment)}) has been recorded for delivery to <strong>${escapeHtml(newOrder.city)}</strong>.
+        Your order <strong>${escapeHtml(orderId)}</strong> for <strong>${formatPKR(total)}</strong> (${escapeHtml(createdOrder.payment)}) has been verified and saved for delivery to <strong>${escapeHtml(createdOrder.city)}</strong>.
       </p>
       <div style="display:flex; flex-direction:column; gap:0.65rem; max-width:340px; margin:0 auto;">
         <a class="btn btn-whatsapp" target="_blank" rel="noopener" href="https://wa.me/${window.BM_DEFAULTS.whatsappNumber}?text=${encodeURIComponent(waText)}">Send Order Receipt on WhatsApp</a>
@@ -827,20 +874,27 @@
   async function handleTrackOrder(e) {
     e.preventDefault();
     const query = el.trackOrderInput.value.trim().toUpperCase();
-    let order = state.orders.find((o) => o.orderId.toUpperCase() === query);
+    const phone = el.trackOrderPhone ? el.trackOrderPhone.value.trim() : "";
 
-    if (!order && window.BMFirebase && window.BMFirebase.isEnabled()) {
+    let order = null;
+    if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
       try {
-        order = await window.BMFirebase.findOrderById(query);
+        const res = await window.BMAPI.trackOrder(query, phone);
+        order = res.order;
       } catch (err) {
-        console.warn("Order lookup error:", err);
+        el.trackOrderResult.innerHTML = `
+          <div class="active-filters-bar" style="margin-bottom:0;">
+            <span>${escapeHtml(err.message || "Order not found.")}</span>
+          </div>
+        `;
+        return;
       }
     }
 
     if (!order) {
       el.trackOrderResult.innerHTML = `
         <div class="active-filters-bar" style="margin-bottom:0;">
-          <span>No order found with ID <strong>${escapeHtml(query)}</strong>. Place an order first or check your Order ID.</span>
+          <span>No order found with ID <strong>${escapeHtml(query)}</strong>.</span>
         </div>
       `;
       return;
@@ -1017,14 +1071,29 @@
       if (dec) updateCartQty(Number(dec.dataset.cartDec), -1);
       if (rem) removeCartItem(Number(rem.dataset.cartRemove));
     });
-    el.applyPromoBtn.addEventListener("click", () => {
+    el.applyPromoBtn.addEventListener("click", async () => {
       const code = el.promoCodeInput.value.trim().toUpperCase();
-      if (code === "BM10") {
-        state.promoApplied = true;
-        renderCart();
-        showToast("Promo code BM10 applied (10% OFF)!");
+      if (!code) {
+        state.promoCode = "";
+        state.promoApplied = false;
+        state.promoLabel = null;
+        await syncServerQuote();
+        showToast("Promo code cleared");
+        return;
+      }
+      if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+        showToast("Promo verification requires the live backend server.");
+        return;
+      }
+      state.promoCode = code;
+      const quote = await syncServerQuote();
+      if (quote && quote.promoApplied) {
+        showToast(`Promo applied: ${quote.promoLabel}!`);
       } else {
-        showToast("Invalid code — try BM10 for 10% off");
+        state.promoCode = "";
+        state.promoApplied = false;
+        state.promoLabel = null;
+        showToast("Invalid or expired promo code");
       }
     });
     el.proceedCheckoutBtn.addEventListener("click", openCheckout);
@@ -1060,10 +1129,62 @@
     });
   }
 
-  async function initFirebaseSync() {
-    if (!window.BMFirebase || !window.BMFirebase.isEnabled()) return;
+  async function refreshPrivateDataFromBackend() {
+    if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) return;
 
-    let unsubPrivate = () => {};
+    if (window.BMFirebase && window.BMFirebase.isAdminUser()) {
+      try {
+        const data = await window.BMAPI.getAdminOverview();
+        state.orders = data.orders || [];
+        state.users = data.users || [];
+      } catch (err) {
+        console.warn("Admin backend fetch warning:", err.message);
+      }
+    } else if (window.BMFirebase && window.BMFirebase.getCurrentUid()) {
+      try {
+        const [ordersRes, profRes] = await Promise.all([
+          window.BMAPI.getUserOrders(),
+          window.BMAPI.getUserProfile()
+        ]);
+        state.orders = ordersRes.orders || [];
+        if (profRes.profile) {
+          state.users = [profRes.profile];
+        }
+      } catch (err) {
+        console.warn("User backend fetch warning:", err.message);
+      }
+    }
+  }
+
+  async function initFirebaseSync() {
+    if (window.BMAPI) {
+      await window.BMAPI.checkHealth();
+      if (window.BMAPI.isBackendDbReady()) {
+        try {
+          const cat = await window.BMAPI.getCatalog();
+          if (cat.products?.length) {
+            state.products = cat.products;
+            saveToStorage(STORAGE_KEYS.PRODUCTS, cat.products);
+          }
+          if (cat.brands?.length) {
+            state.brands = cat.brands;
+            saveToStorage(STORAGE_KEYS.BRANDS, cat.brands);
+          }
+          if (cat.categories?.length) {
+            state.categories = cat.categories;
+            saveToStorage(STORAGE_KEYS.CATEGORIES, cat.categories);
+          }
+          renderBrands();
+          renderCategories();
+          renderCatalog();
+          syncServerQuote();
+        } catch (err) {
+          console.warn("Catalog backend load warning:", err.message);
+        }
+      }
+    }
+
+    if (!window.BMFirebase || !window.BMFirebase.isEnabled()) return;
 
     try {
       window.BMFirebase.subscribePublicCatalog({
@@ -1100,51 +1221,22 @@
       });
 
       window.BMFirebase.onAuthChange(async (profile) => {
-        unsubPrivate();
-        unsubPrivate = () => {};
-
         if (profile) {
           state.currentUserId = profile.id;
+          state.users = [profile];
 
-          if (window.BMFirebase.isAdminUser()) {
-            try {
-              await window.BMFirebase.seedDefaultsIfEmpty(false);
-            } catch (err) {
-              console.warn("Admin seed warning:", err);
+          if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+            if (window.BMFirebase.isAdminUser()) {
+              try {
+                await window.BMAPI.seedDefaults(false);
+              } catch {}
             }
-            unsubPrivate = window.BMFirebase.subscribeAdminData({
-              onOrders: (list) => {
-                state.orders = list;
-                savePrivateToStorage(STORAGE_KEYS.ORDERS, list);
-                if (state.activeView === "admin" && window.BMDashboards) {
-                  window.BMDashboards.renderAdminDashboard();
-                } else if (state.activeView === "user" && window.BMDashboards) {
-                  window.BMDashboards.renderUserDashboard();
-                }
-              },
-              onUsers: (list) => {
-                state.users = list;
-                savePrivateToStorage(STORAGE_KEYS.USERS, list);
-                if (state.activeView === "admin" && window.BMDashboards) {
-                  window.BMDashboards.renderAdminDashboard();
-                }
-              }
-            });
-          } else {
-            state.users = [profile];
-            unsubPrivate = window.BMFirebase.subscribeUserOrders(profile.id, (list) => {
-              state.orders = list;
-              savePrivateToStorage(STORAGE_KEYS.ORDERS, list);
-              if (state.activeView === "user" && window.BMDashboards) {
-                window.BMDashboards.renderUserDashboard();
-              }
-            });
+            await refreshPrivateDataFromBackend();
           }
         } else {
           state.currentUserId = null;
           state.orders = [];
           state.users = [];
-          savePrivateToStorage(STORAGE_KEYS.ORDERS, []);
         }
 
         savePrivateToStorage(STORAGE_KEYS.USERS, state.users);
@@ -1188,6 +1280,7 @@
     showToast,
     getCurrentUser,
     updateHeaderUserLabel,
+    refreshPrivateDataFromBackend,
     showView,
     renderBrands,
     renderCategories,
