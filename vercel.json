@@ -1,13 +1,11 @@
 {
   "version": 2,
+  "framework": null,
   "buildCommand": "node scripts/build.js",
   "outputDirectory": "public",
   "functions": {
-    "server.js": {
-      "includeFiles": "server/**"
-    },
     "api/index.js": {
-      "includeFiles": "server/**"
+      "includeFiles": "{server/**,data.js}"
     }
   },
   "rewrites": [
