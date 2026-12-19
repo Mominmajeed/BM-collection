@@ -672,10 +672,10 @@
   function startHeroAutoplay() {
     stopHeroAutoplay();
     if (heroTotalSlides <= 1) return;
-    // Negative step moves panels smoothly from Left to Right
+    // Positive step moves panels smoothly from Right to Left
     heroTimer = setInterval(() => {
       if (state.activeView === "storefront" && !document.hidden) {
-        stepHero(-1);
+        stepHero(1);
       }
     }, 4200);
   }
