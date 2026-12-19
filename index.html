@@ -13,7 +13,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261220b" />
+  <link rel="stylesheet" href="/styles.css?v=20261220c" />
 </head>
 
 <body>
@@ -138,47 +138,23 @@
 
   <main id="top">
     <div id="storefrontView">
-      <!-- Hero Section -->
-      <section class="hero-section">
-        <div class="container hero-grid">
-          <div class="hero-content">
-            <span class="eyebrow">Curated Pakistani Fashion • Season 2026</span>
-            <h1>Every Iconic Brand,<br /><em>One Signature Destination.</em></h1>
-            <p class="hero-desc">
-              Discover authentic Stitched Pret, Unstitched Lawn &amp; Festive Suits, Pashmina Stoles &amp; Shawls,
-              Kundan Jewelry, and Handcrafted Khussas from <strong>Khaadi, Zellbury, Sapphire, Limelight, J., Sana
-                Safinaz</strong> &amp; more.
-            </p>
+      <!-- Full-Bleed Multi-Panel Hero Showcase (Pictures & Videos, Left-to-Right Auto-Wipe) -->
+      <section class="hero-showcase-section" id="heroShowcaseSection">
+        <div class="hero-carousel-viewport" id="heroCarouselViewport">
+          <div class="hero-carousel-track" id="heroCarouselTrack"></div>
+          <button type="button" class="hero-nav-btn hero-prev" id="heroPrevBtn" aria-label="Previous banner">‹</button>
+          <button type="button" class="hero-nav-btn hero-next" id="heroNextBtn" aria-label="Next banner">›</button>
+          <div class="hero-dots" id="heroCarouselDots"></div>
+        </div>
+        <div class="hero-editorial-bar">
+          <div class="container hero-editorial-inner">
+            <div class="hero-editorial-copy">
+              <span class="eyebrow">Curated Pakistani Fashion • Season 2026</span>
+              <h1>Every Iconic Brand, <em>One Signature Destination.</em></h1>
+            </div>
             <div class="hero-ctas">
               <a href="#catalog" class="btn btn-primary" id="heroShopBtn">Shop Collection</a>
               <a href="#brands" class="btn btn-outline">Explore Brands</a>
-            </div>
-            <div class="hero-stats">
-              <div>
-                <strong>7+</strong>
-                <span>Top Brands</span>
-              </div>
-              <div>
-                <strong>100%</strong>
-                <span>Original Stock</span>
-              </div>
-              <div>
-                <strong>COD</strong>
-                <span>All Over Pakistan</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="hero-visual">
-            <div class="hero-image-frame">
-              <img src="/assets/images/hero-banner.jpg"
-                alt="BM Collection luxury embroidered Pakistani fashion showcase" fetchpriority="high" decoding="async"
-                onerror="this.style.display='none'" />
-              <div class="hero-floating-card">
-                <span class="tag-pill">New Arrival</span>
-                <strong>Festive Pret &amp; Unstitched</strong>
-                <small>Khaadi • Zellbury • Sapphire</small>
-              </div>
             </div>
           </div>
         </div>
@@ -702,6 +678,59 @@
               <div class="dash-card" style="margin-bottom:1.25rem;">
                 <div class="dash-card-head">
                   <div>
+                    <h3>First Screen Hero Showcase (Pictures &amp; Videos)</h3>
+                    <p class="muted-small" style="margin-bottom:0;">Add, edit, or delete pictures and videos (MP4/YouTube) shown at the top of your website. Slides wipe left-to-right automatically.</p>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm" id="heroResetSlidesBtn">Restore Defaults</button>
+                </div>
+                <form id="heroSlideForm" class="admin-form" style="margin-top:0.5rem; margin-bottom:1rem;">
+                  <input type="hidden" id="editingHeroSlideId" value="" />
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="heroSlideType">Media Type *</label>
+                      <select id="heroSlideType">
+                        <option value="image">Picture (Image)</option>
+                        <option value="video">Video (MP4 / WebM / YouTube)</option>
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label for="heroSlideCategory">On Click Open Category</label>
+                      <select id="heroSlideCategory">
+                        <option value="All">All Collections</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="heroSlideUrl">Picture or Video URL *</label>
+                      <input type="text" id="heroSlideUrl" required placeholder="https://... (image, .mp4, or YouTube link)" />
+                    </div>
+                    <div class="form-field">
+                      <label for="heroSlideFile">Or Upload Picture / Small Video (&le; 600KB)</label>
+                      <input type="file" id="heroSlideFile" accept="image/*,video/mp4,video/webm,video/quicktime" />
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="heroSlideTitle">Overlay Title (Optional, e.g. KHAAS)</label>
+                      <input type="text" id="heroSlideTitle" maxlength="60" placeholder="Leave empty for clean photo only" />
+                    </div>
+                    <div class="form-field">
+                      <label for="heroSlideSubtitle">Overlay Subtitle (Optional)</label>
+                      <input type="text" id="heroSlideSubtitle" maxlength="100" placeholder="e.g. ready to wear winter collection" />
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <button type="submit" class="btn btn-primary btn-sm" id="heroSlideSubmitBtn">Add Hero Slide</button>
+                    <button type="button" class="btn btn-outline btn-sm hidden" id="heroSlideCancelBtn">Cancel Edit</button>
+                  </div>
+                </form>
+                <div class="announcement-admin-list" id="adminHeroSlidesList"></div>
+              </div>
+
+              <div class="dash-card" style="margin-bottom:1.25rem;">
+                <div class="dash-card-head">
+                  <div>
                     <h3>Top Announcement Bar (Header Line)</h3>
                     <p class="muted-small" style="margin-bottom:0;">Edit, add, or delete the text shown in the black bar at the very top of your website.</p>
                   </div>
@@ -1036,12 +1065,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script src="/data.js?v=20261220b"></script>
-  <script src="/firebase-config.js?v=20261220b"></script>
-  <script src="/firebase-service.js?v=20261220b"></script>
-  <script src="/api-client.js?v=20261220b"></script>
-  <script src="/app.js?v=20261220b"></script>
-  <script src="/dashboards.js?v=20261220b"></script>
+  <script src="/data.js?v=20261220c"></script>
+  <script src="/firebase-config.js?v=20261220c"></script>
+  <script src="/firebase-service.js?v=20261220c"></script>
+  <script src="/api-client.js?v=20261220c"></script>
+  <script src="/app.js?v=20261220c"></script>
+  <script src="/dashboards.js?v=20261220c"></script>
 </body>
 
 </html>

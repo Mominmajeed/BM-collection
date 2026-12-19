@@ -13,7 +13,8 @@ const COLLECTIONS = {
   CATEGORIES: "categories",
   ORDERS: "orders",
   USERS: "users",
-  SETTINGS: "settings"
+  SETTINGS: "settings",
+  HERO_SLIDES: "hero_slides"
 };
 
 let initialized = false;

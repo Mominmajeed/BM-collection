@@ -39,6 +39,7 @@ app.use(
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
         imgSrc: ["'self'", "data:", "https:", "http:"],
+        mediaSrc: ["'self'", "data:", "blob:", "https:", "http:"],
         connectSrc: [
           "'self'",
           "https://*.googleapis.com",
@@ -46,7 +47,13 @@ app.use(
           "https://*.cloudfunctions.net",
           "wss://*.firebaseio.com"
         ],
-        frameSrc: ["'self'", "https://*.firebaseapp.com"],
+        frameSrc: [
+          "'self'",
+          "https://*.firebaseapp.com",
+          "https://www.youtube.com",
+          "https://www.youtube-nocookie.com",
+          "https://player.vimeo.com"
+        ],
         objectSrc: ["'none'"]
       }
     }

@@ -30,17 +30,72 @@ const ALLOWED_ORDER_STATUSES = [
   "Cancelled"
 ];
 
+const DEFAULT_HERO_SLIDES = [
+  {
+    id: "hero-1",
+    mediaType: "image",
+    mediaUrl: "assets/images/hero-banner.jpg",
+    title: "KHAAS",
+    subtitle: "festive pret & luxury wear",
+    linkCategory: "Stitched",
+    order: 0
+  },
+  {
+    id: "hero-2",
+    mediaType: "image",
+    mediaUrl: "assets/images/stitched-ivory.jpg",
+    title: "",
+    subtitle: "",
+    linkCategory: "All",
+    order: 1
+  },
+  {
+    id: "hero-3",
+    mediaType: "image",
+    mediaUrl: "assets/images/unstitched-maroon.jpg",
+    title: "EVENING MUSE",
+    subtitle: "ready to wear winter collection",
+    linkCategory: "Unstitched",
+    order: 2
+  },
+  {
+    id: "hero-4",
+    mediaType: "image",
+    mediaUrl: "assets/images/stole-pashmina.jpg",
+    title: "WINTER SHAWLS",
+    subtitle: "pashmina & jacquard edit",
+    linkCategory: "Stoles & Shawls",
+    order: 3
+  }
+];
+
 function sanitizeImageUrl(url) {
   const clean = String(url || "").trim();
   if (
     clean.startsWith("https://") ||
     clean.startsWith("http://") ||
     clean.startsWith("assets/") ||
+    clean.startsWith("/assets/") ||
     clean.startsWith("data:image/")
   ) {
     return clean;
   }
   return "assets/images/stitched-emerald.jpg";
+}
+
+function sanitizeMediaUrl(url, mediaType = "image") {
+  const clean = String(url || "").trim();
+  if (
+    clean.startsWith("https://") ||
+    clean.startsWith("http://") ||
+    clean.startsWith("assets/") ||
+    clean.startsWith("/assets/") ||
+    clean.startsWith("data:image/") ||
+    (mediaType === "video" && clean.startsWith("data:video/"))
+  ) {
+    return clean;
+  }
+  return null;
 }
 
 function slugId(text) {
@@ -80,7 +135,9 @@ module.exports = {
   PROMO_CODES,
   ALLOWED_PAYMENT_METHODS,
   ALLOWED_ORDER_STATUSES,
+  DEFAULT_HERO_SLIDES,
   sanitizeImageUrl,
+  sanitizeMediaUrl,
   slugId,
   normalizePhone,
   getPhoneVariants,

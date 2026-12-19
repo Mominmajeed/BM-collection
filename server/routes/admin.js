@@ -8,7 +8,9 @@ const path = require("path");
 const vm = require("vm");
 const {
   ALLOWED_ORDER_STATUSES,
+  DEFAULT_HERO_SLIDES,
   sanitizeImageUrl,
+  sanitizeMediaUrl,
   sanitizeOrderForClient,
   slugId
 } = require("../config");
@@ -284,6 +286,120 @@ router.put("/shipping", async (req, res, next) => {
       .set({ shipping, updatedAt: Date.now() }, { merge: true });
 
     res.json({ shipping });
+  } catch (err) {
+    next(err);
+  }
+});
+
+function parseHeroSlidePayload(body, existingId, defaultOrder = 0) {
+  const mediaType = body.mediaType === "video" ? "video" : "image";
+  const mediaUrl = sanitizeMediaUrl(body.mediaUrl, mediaType);
+  if (!mediaUrl) {
+    const err = new Error("Please enter a valid picture or video URL (or upload a file).");
+    err.status = 400;
+    throw err;
+  }
+  if (mediaUrl.length > 900000) {
+    const err = new Error("Uploaded file is too large for database. Please paste a direct image/video URL.");
+    err.status = 400;
+    throw err;
+  }
+  const orderNum = Number(body.order);
+  return {
+    id: existingId || "hero-" + Date.now(),
+    mediaType,
+    mediaUrl,
+    title: String(body.title || "").trim().slice(0, 60),
+    subtitle: String(body.subtitle || "").trim().slice(0, 100),
+    linkCategory: String(body.linkCategory || "All").trim().slice(0, 60) || "All",
+    order: Number.isFinite(orderNum) ? Math.max(0, Math.round(orderNum)) : defaultOrder
+  };
+}
+
+async function ensureHeroSlidesSeeded(db) {
+  const settingsRef = db.collection(COLLECTIONS.SETTINGS).doc("storefront");
+  const settingsDoc = await settingsRef.get();
+  const customized = settingsDoc.exists && Boolean(settingsDoc.data()?.heroSlidesCustomized);
+  if (customized) return;
+
+  const snap = await db.collection(COLLECTIONS.HERO_SLIDES).limit(1).get();
+  if (snap.empty) {
+    const batch = db.batch();
+    DEFAULT_HERO_SLIDES.forEach((slide) => {
+      batch.set(db.collection(COLLECTIONS.HERO_SLIDES).doc(slide.id), { ...slide, createdAt: Date.now() });
+    });
+    batch.set(settingsRef, { heroSlidesCustomized: true }, { merge: true });
+    await batch.commit();
+  }
+}
+
+router.post("/hero-slides", async (req, res, next) => {
+  try {
+    const db = getDb();
+    await ensureHeroSlidesSeeded(db);
+    const existingSnap = await db.collection(COLLECTIONS.HERO_SLIDES).get();
+    if (existingSnap.size >= 15) {
+      return res.status(400).json({ error: "Maximum 15 hero banner slides are allowed." });
+    }
+    const slide = parseHeroSlidePayload(req.body || {}, null, existingSnap.size);
+    const record = { ...slide, createdAt: Date.now() };
+    await Promise.all([
+      db.collection(COLLECTIONS.HERO_SLIDES).doc(record.id).set(record),
+      db.collection(COLLECTIONS.SETTINGS).doc("storefront").set({ heroSlidesCustomized: true }, { merge: true })
+    ]);
+    res.status(201).json({ slide: record });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put("/hero-slides/:id", async (req, res, next) => {
+  try {
+    const id = String(req.params.id || "").trim();
+    const db = getDb();
+    await ensureHeroSlidesSeeded(db);
+    const existingDoc = await db.collection(COLLECTIONS.HERO_SLIDES).doc(id).get();
+    const existingOrder = existingDoc.exists ? existingDoc.data()?.order : 0;
+    const slide = parseHeroSlidePayload(req.body || {}, id, existingOrder || 0);
+    const record = { ...slide, updatedAt: Date.now() };
+    await Promise.all([
+      db.collection(COLLECTIONS.HERO_SLIDES).doc(id).set(record, { merge: true }),
+      db.collection(COLLECTIONS.SETTINGS).doc("storefront").set({ heroSlidesCustomized: true }, { merge: true })
+    ]);
+    res.json({ slide: record });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete("/hero-slides/:id", async (req, res, next) => {
+  try {
+    const id = String(req.params.id || "").trim();
+    const db = getDb();
+    await ensureHeroSlidesSeeded(db);
+    await Promise.all([
+      db.collection(COLLECTIONS.HERO_SLIDES).doc(id).delete(),
+      db.collection(COLLECTIONS.SETTINGS).doc("storefront").set({ heroSlidesCustomized: true }, { merge: true })
+    ]);
+    res.json({ deleted: id });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/hero-slides/reset", async (req, res, next) => {
+  try {
+    const db = getDb();
+    const existing = await db.collection(COLLECTIONS.HERO_SLIDES).get();
+    const batch = db.batch();
+    existing.docs.forEach((d) => batch.delete(d.ref));
+    batch.set(
+      db.collection(COLLECTIONS.SETTINGS).doc("storefront"),
+      { heroSlidesCustomized: false, updatedAt: Date.now() },
+      { merge: true }
+    );
+    await batch.commit();
+    res.json({ reset: true });
   } catch (err) {
     next(err);
   }

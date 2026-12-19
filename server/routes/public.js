@@ -8,6 +8,7 @@ const rateLimit = require("express-rate-limit");
 const {
   ALLOWED_PAYMENT_METHODS,
   ADMIN_EMAIL,
+  DEFAULT_HERO_SLIDES,
   normalizePhone,
   getPhoneVariants,
   sanitizeOrderForClient
@@ -59,19 +60,21 @@ const DEFAULT_ANNOUNCEMENT = {
   ]
 };
 
-// Public catalog (products, brands, categories, storefront settings)
+// Public catalog (products, brands, categories, storefront settings, hero slides)
 router.get("/catalog", requireBackendReady, async (req, res, next) => {
   try {
     const db = getDb();
-    const [{ shipping }, prodSnap, brandSnap, catSnap, settingsDoc] = await Promise.all([
+    const [{ shipping }, prodSnap, brandSnap, catSnap, settingsDoc, heroSnap] = await Promise.all([
       getStorePricingSettings(db),
       db.collection(COLLECTIONS.PRODUCTS).orderBy("createdAt", "desc").get(),
       db.collection(COLLECTIONS.BRANDS).orderBy("order", "asc").get(),
       db.collection(COLLECTIONS.CATEGORIES).orderBy("order", "asc").get(),
-      db.collection(COLLECTIONS.SETTINGS).doc("storefront").get()
+      db.collection(COLLECTIONS.SETTINGS).doc("storefront").get(),
+      db.collection(COLLECTIONS.HERO_SLIDES).orderBy("order", "asc").get()
     ]);
 
-    const rawAnn = settingsDoc.exists ? settingsDoc.data()?.announcement : null;
+    const settingsData = settingsDoc.exists ? settingsDoc.data() || {} : {};
+    const rawAnn = settingsData.announcement || null;
     const announcement = rawAnn
       ? {
           enabled: rawAnn.enabled !== false && Array.isArray(rawAnn.items) && rawAnn.items.length > 0,
@@ -79,12 +82,18 @@ router.get("/catalog", requireBackendReady, async (req, res, next) => {
         }
       : DEFAULT_ANNOUNCEMENT;
 
+    const heroCustomized = Boolean(settingsData.heroSlidesCustomized);
+    const heroSlides = heroCustomized || !heroSnap.empty
+      ? heroSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      : DEFAULT_HERO_SLIDES;
+
     res.json({
       products: prodSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       brands: brandSnap.docs.map((d) => d.data()),
       categories: catSnap.docs.map((d) => d.data()),
       announcement,
-      shipping
+      shipping,
+      heroSlides
     });
   } catch (err) {
     next(err);

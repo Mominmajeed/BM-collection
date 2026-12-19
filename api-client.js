@@ -101,6 +101,14 @@
       request("/api/admin/promos", { method: "PUT", body: { promoCodes } }),
     saveShippingSettings: (shipping) =>
       request("/api/admin/shipping", { method: "PUT", body: shipping }),
+    createHeroSlide: (payload) =>
+      request("/api/admin/hero-slides", { method: "POST", body: payload }),
+    updateHeroSlide: (id, payload) =>
+      request(`/api/admin/hero-slides/${encodeURIComponent(id)}`, { method: "PUT", body: payload }),
+    deleteHeroSlide: (id) =>
+      request(`/api/admin/hero-slides/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    resetHeroSlides: () =>
+      request("/api/admin/hero-slides/reset", { method: "POST" }),
     seedDefaults: (force = false) =>
       request("/api/admin/seed", { method: "POST", body: { force } })
   };

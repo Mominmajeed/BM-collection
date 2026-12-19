@@ -97,7 +97,19 @@
     adminPromoList: document.getElementById("adminPromoList"),
     shippingSettingsForm: document.getElementById("shippingSettingsForm"),
     shippingThresholdInput: document.getElementById("shippingThresholdInput"),
-    shippingFeeInput: document.getElementById("shippingFeeInput")
+    shippingFeeInput: document.getElementById("shippingFeeInput"),
+    heroSlideForm: document.getElementById("heroSlideForm"),
+    editingHeroSlideId: document.getElementById("editingHeroSlideId"),
+    heroSlideType: document.getElementById("heroSlideType"),
+    heroSlideCategory: document.getElementById("heroSlideCategory"),
+    heroSlideUrl: document.getElementById("heroSlideUrl"),
+    heroSlideFile: document.getElementById("heroSlideFile"),
+    heroSlideTitle: document.getElementById("heroSlideTitle"),
+    heroSlideSubtitle: document.getElementById("heroSlideSubtitle"),
+    heroSlideSubmitBtn: document.getElementById("heroSlideSubmitBtn"),
+    heroSlideCancelBtn: document.getElementById("heroSlideCancelBtn"),
+    heroResetSlidesBtn: document.getElementById("heroResetSlidesBtn"),
+    adminHeroSlidesList: document.getElementById("adminHeroSlidesList")
   };
 
   function getStatusClass(status) {
@@ -297,6 +309,13 @@
     el.prodCategory.innerHTML = S.state.categories
       .map((c) => `<option value="${S.escapeHtml(c.name)}">${S.escapeHtml(c.name)}</option>`)
       .join("");
+    if (el.heroSlideCategory) {
+      el.heroSlideCategory.innerHTML =
+        `<option value="All">All Collections</option>` +
+        S.state.categories
+          .map((c) => `<option value="${S.escapeHtml(c.name)}">${S.escapeHtml(c.name)}</option>`)
+          .join("");
+    }
   }
 
   function renderAnalyticsCharts() {
@@ -564,6 +583,69 @@
 
     renderAdminAnnouncementList();
     renderAdminPromoAndShipping();
+    renderAdminHeroSlides();
+  }
+
+  function compressImageFile(file, maxW, onDone) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxW / img.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        onDone(canvas.toDataURL("image/jpeg", 0.8));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function resetHeroSlideForm() {
+    if (!el.editingHeroSlideId) return;
+    el.editingHeroSlideId.value = "";
+    el.heroSlideType.value = "image";
+    el.heroSlideCategory.value = "All";
+    el.heroSlideUrl.value = "";
+    if (el.heroSlideFile) el.heroSlideFile.value = "";
+    el.heroSlideTitle.value = "";
+    el.heroSlideSubtitle.value = "";
+    el.heroSlideSubmitBtn.textContent = "Add Hero Slide";
+    el.heroSlideCancelBtn.classList.add("hidden");
+  }
+
+  function renderAdminHeroSlides() {
+    if (!el.adminHeroSlidesList) return;
+    const slides = Array.isArray(S.state.heroSlides) ? S.state.heroSlides : [];
+    if (!slides.length) {
+      el.adminHeroSlidesList.innerHTML = `<p class="muted-small" style="margin:0;">Hero banner has no slides. Add a picture/video above or click "Restore Defaults".</p>`;
+      return;
+    }
+    el.adminHeroSlidesList.innerHTML = slides
+      .map((s) => {
+        const thumb =
+          s.mediaType === "video"
+            ? `<div class="hero-admin-thumb">VIDEO</div>`
+            : `<div class="hero-admin-thumb"><img src="${S.escapeHtml(S.sanitizeMediaUrl ? S.sanitizeMediaUrl(s.mediaUrl, "image") : s.mediaUrl)}" alt="${S.escapeHtml(s.title || "Hero")}" /></div>`;
+        const titleText = s.title || "(Clean Image / Video — No Text)";
+        const meta = `${s.mediaType === "video" ? "Video" : "Picture"} • Click → ${s.linkCategory || "All"}${s.subtitle ? " • " + s.subtitle : ""}`;
+        return `
+          <div class="announcement-admin-row">
+            ${thumb}
+            <div class="announcement-admin-text">
+              <strong>${S.escapeHtml(titleText)}</strong><br/>
+              <small style="color:var(--ink-muted);">${S.escapeHtml(meta)}</small>
+            </div>
+            <div class="inv-actions">
+              <button type="button" class="btn btn-outline btn-sm" data-edit-hero="${S.escapeHtml(s.id)}">Edit</button>
+              <button type="button" class="btn btn-outline btn-sm" data-del-hero="${S.escapeHtml(s.id)}">Delete</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
   }
 
   function resetPromoForm() {
@@ -953,23 +1035,134 @@
     el.prodImageFile.addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          const maxW = 700;
-          const scale = Math.min(1, maxW / img.width);
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-          el.prodImageUrl.value = canvas.toDataURL("image/jpeg", 0.8);
-          S.showToast("Image compressed & loaded for product");
-        };
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(file);
+      compressImageFile(file, 700, (dataUrl) => {
+        el.prodImageUrl.value = dataUrl;
+        S.showToast("Image compressed & loaded for product");
+      });
     });
+
+    if (el.heroSlideFile) {
+      el.heroSlideFile.addEventListener("change", (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (file.type.startsWith("video/")) {
+          if (file.size > 600 * 1024) {
+            S.showToast("Video is over 600KB — please paste an MP4 or YouTube URL instead.");
+            el.heroSlideFile.value = "";
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = () => {
+            el.heroSlideType.value = "video";
+            el.heroSlideUrl.value = reader.result;
+            S.showToast("Video loaded for hero banner");
+          };
+          reader.readAsDataURL(file);
+        } else {
+          compressImageFile(file, 1100, (dataUrl) => {
+            el.heroSlideType.value = "image";
+            el.heroSlideUrl.value = dataUrl;
+            S.showToast("Picture compressed & loaded for hero banner");
+          });
+        }
+      });
+    }
+
+    if (el.heroSlideForm) {
+      el.heroSlideForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const editingId = el.editingHeroSlideId.value;
+        const payload = {
+          mediaType: el.heroSlideType.value === "video" ? "video" : "image",
+          mediaUrl: el.heroSlideUrl.value.trim(),
+          title: el.heroSlideTitle.value.trim(),
+          subtitle: el.heroSlideSubtitle.value.trim(),
+          linkCategory: el.heroSlideCategory.value || "All"
+        };
+        if (!payload.mediaUrl) {
+          S.showToast("Please add a picture/video URL or upload a file.");
+          return;
+        }
+        try {
+          if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+            S.showToast("Live backend server is required to save hero slides.");
+            return;
+          }
+          if (editingId) {
+            const res = await window.BMAPI.updateHeroSlide(editingId, payload);
+            S.state.heroSlides = S.state.heroSlides.map((s) =>
+              s.id === editingId ? res.slide : s
+            );
+            S.showToast("Hero slide updated!");
+          } else {
+            const res = await window.BMAPI.createHeroSlide(payload);
+            S.state.heroSlides.push(res.slide);
+            S.showToast("Hero slide added to website!");
+          }
+          S.saveToStorage(S.STORAGE_KEYS.HERO_SLIDES, S.state.heroSlides);
+          if (S.renderHeroCarousel) S.renderHeroCarousel();
+          renderAdminHeroSlides();
+          resetHeroSlideForm();
+        } catch (err) {
+          S.showToast(err.message || "Failed to save hero slide");
+        }
+      });
+
+      el.heroSlideCancelBtn.addEventListener("click", resetHeroSlideForm);
+
+      el.adminHeroSlidesList.addEventListener("click", async (e) => {
+        const editBtn = e.target.closest("[data-edit-hero]");
+        const delBtn = e.target.closest("[data-del-hero]");
+        if (editBtn) {
+          const slide = S.state.heroSlides.find((s) => s.id === editBtn.dataset.editHero);
+          if (slide) {
+            el.editingHeroSlideId.value = slide.id;
+            el.heroSlideType.value = slide.mediaType === "video" ? "video" : "image";
+            el.heroSlideCategory.value = slide.linkCategory || "All";
+            el.heroSlideUrl.value = slide.mediaUrl || "";
+            el.heroSlideTitle.value = slide.title || "";
+            el.heroSlideSubtitle.value = slide.subtitle || "";
+            el.heroSlideSubmitBtn.textContent = "Save Hero Slide";
+            el.heroSlideCancelBtn.classList.remove("hidden");
+            el.heroSlideUrl.focus();
+          }
+          return;
+        }
+        if (delBtn) {
+          const id = delBtn.dataset.delHero;
+          try {
+            if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+              S.showToast("Live backend server is required.");
+              return;
+            }
+            await window.BMAPI.deleteHeroSlide(id);
+            S.state.heroSlides = S.state.heroSlides.filter((s) => s.id !== id);
+            S.saveToStorage(S.STORAGE_KEYS.HERO_SLIDES, S.state.heroSlides);
+            if (S.renderHeroCarousel) S.renderHeroCarousel();
+            renderAdminHeroSlides();
+            resetHeroSlideForm();
+            S.showToast("Hero slide deleted");
+          } catch (err) {
+            S.showToast(err.message || "Failed to delete hero slide");
+          }
+        }
+      });
+
+      el.heroResetSlidesBtn.addEventListener("click", async () => {
+        try {
+          if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) return;
+          await window.BMAPI.resetHeroSlides();
+          S.state.heroSlides = [...(S.DEFAULT_HERO_SLIDES || [])];
+          S.saveToStorage(S.STORAGE_KEYS.HERO_SLIDES, S.state.heroSlides);
+          if (S.renderHeroCarousel) S.renderHeroCarousel();
+          renderAdminHeroSlides();
+          resetHeroSlideForm();
+          S.showToast("Default hero showcase restored!");
+        } catch (err) {
+          S.showToast(err.message || "Failed to restore defaults");
+        }
+      });
+    }
 
     el.adminAddProductForm.addEventListener("submit", handleSaveProduct);
     el.adminCancelEditBtn.addEventListener("click", resetAdminProductForm);
