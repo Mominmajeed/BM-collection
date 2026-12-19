@@ -4,7 +4,7 @@
 // ==========================================================================
 
 (function () {
-  const ADMIN_EMAIL = "mominmajeed02@gmail.com";
+  const ADMIN_EMAIL = "collectionbm456@gmail.com";
 
   const COLLECTIONS = {
     PRODUCTS: "products",

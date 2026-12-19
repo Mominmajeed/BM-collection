@@ -2,7 +2,7 @@
 // BM COLLECTION — Server-Side Business Rules (Never Exposed to Browser)
 // ==========================================================================
 
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "mominmajeed02@gmail.com").toLowerCase();
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "collectionbm456@gmail.com").toLowerCase();
 
 const FREE_SHIPPING_THRESHOLD = 5000;
 const STANDARD_SHIPPING_FEE = 250;

@@ -52,7 +52,7 @@ service cloud.firestore {
 2. Create a **New Web Service** on [Render](https://render.com/) connected to `Mominmajeed/BM-collection`:
    - **Root Directory**: `server` (or leave blank and set Build Command `cd server && npm install`, Start Command `cd server && npm start`)
    - **Environment Variables**:
-     - `ADMIN_EMAIL` = `mominmajeed02@gmail.com`
+     - `ADMIN_EMAIL` = `collectionbm456@gmail.com`
      - `ALLOWED_ORIGINS` = `https://bm-collection-otga.netlify.app`
      - `FIREBASE_SERVICE_ACCOUNT_JSON` = *(paste the full contents of `serviceAccountKey.json` as a single line)*
 3. Copy your Render URL (e.g. `https://bm-collection-api.onrender.com`), put it into `window.BM_API_BASE` in `api-client.js`, and push to GitHub so Netlify connects to it!
