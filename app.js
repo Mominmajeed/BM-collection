@@ -140,12 +140,13 @@
     return isHttp ? "/assets/images/hero-banner.jpg" : "assets/images/hero-banner.jpg";
   }
 
-  function getYouTubeEmbedUrl(url) {
+  function getYouTubeEmbedUrl(url, interactive = false) {
     const clean = String(url || "").trim();
     const match = clean.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
     if (!match) return null;
     const vid = match[1];
-    return `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&mute=1&loop=1&playlist=${vid}&controls=0&playsinline=1&rel=0`;
+    const controls = interactive ? 1 : 0;
+    return `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&mute=1&loop=1&playlist=${vid}&controls=${controls}&playsinline=1&rel=0`;
   }
 
   function sanitizeImageUrl(url) {
@@ -219,6 +220,8 @@
     storefrontView: document.getElementById("storefrontView"),
     userDashboardView: document.getElementById("userDashboardView"),
     adminDashboardView: document.getElementById("adminDashboardView"),
+    productDetailView: document.getElementById("productDetailView"),
+    productDetailBody: document.getElementById("productDetailBody"),
 
     siteHeader: document.getElementById("siteHeader"),
     mainNav: document.getElementById("mainNav"),
@@ -282,10 +285,6 @@
     wishlistBadge: document.getElementById("wishlistBadge"),
     drawerWishlistCount: document.getElementById("drawerWishlistCount"),
     wishlistItemsContainer: document.getElementById("wishlistItemsContainer"),
-
-    quickViewModal: document.getElementById("quickViewModal"),
-    closeQuickViewBtn: document.getElementById("closeQuickViewBtn"),
-    quickViewBody: document.getElementById("quickViewBody"),
 
     checkoutModal: document.getElementById("checkoutModal"),
     closeCheckoutBtn: document.getElementById("closeCheckoutBtn"),
@@ -393,7 +392,7 @@
   function buildRouteFromState() {
     const baseTitle = "BM Collection — Multi-Brand Pakistani Fashion House";
 
-    if (state.activeOverlay === "quickview" && state.quickViewProductId) {
+    if ((state.activeView === "product" || state.activeOverlay === "quickview") && state.quickViewProductId) {
       const prod = state.products.find((p) => p.id === state.quickViewProductId);
       return {
         url: `/product/${encodeURIComponent(state.quickViewProductId)}`,
@@ -597,6 +596,12 @@
     el.storefrontView.classList.toggle("hidden", viewName !== "storefront");
     el.userDashboardView.classList.toggle("hidden", viewName !== "user");
     el.adminDashboardView.classList.toggle("hidden", viewName !== "admin");
+    if (el.productDetailView) {
+      el.productDetailView.classList.toggle("hidden", viewName !== "product");
+    }
+    if (viewName !== "product") {
+      state.quickViewProductId = null;
+    }
 
     if (scroll) {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -886,6 +891,16 @@
         const isSaved = state.wishlist.includes(p.id);
         const isOnSale = p.oldPrice && p.oldPrice > p.price;
         const discountPct = isOnSale ? Math.round(((p.oldPrice - p.price) / p.oldPrice) * 100) : 0;
+        const uniqueImgs = [sanitizeImageUrl(p.image), ...(Array.isArray(p.gallery) ? p.gallery.map((g) => sanitizeImageUrl(g)) : [])]
+          .filter((url, idx, arr) => url && arr.indexOf(url) === idx);
+        const hasVideo = Boolean(p.videoUrl);
+        const mediaBadge = hasVideo && uniqueImgs.length > 1
+          ? `▶ Video • ${uniqueImgs.length} Angles`
+          : hasVideo
+            ? "▶ Video"
+            : uniqueImgs.length > 1
+              ? `${uniqueImgs.length} Angles`
+              : "";
 
         return `
           <article class="product-card" data-id="${escapeHtml(p.id)}">
@@ -896,6 +911,7 @@
                 ${isOnSale ? `<span class="p-badge sale">-${discountPct}% OFF</span>` : ""}
                 ${!isOnSale && p.badge ? `<span class="p-badge tag">${escapeHtml(p.badge)}</span>` : ""}
               </div>
+              ${mediaBadge ? `<span class="p-badge-media">${escapeHtml(mediaBadge)}</span>` : ""}
               <button class="wishlist-card-btn ${isSaved ? "saved" : ""}" data-action="wishlist" data-id="${escapeHtml(p.id)}" aria-label="Save to wishlist">
                 ${isSaved ? "♥" : "♡"}
               </button>
@@ -1196,68 +1212,294 @@
   }
 
   // ========================================================================
-  // Quick View Modal (with Size & Quantity Stepper)
+  // Full-Page Product Detail View (Multi-Angle Gallery, Video & Zoom)
   // ========================================================================
+  function getProductMediaList(p) {
+    const items = [];
+    const seen = new Set();
+    const candidates = [p.image, ...(Array.isArray(p.gallery) ? p.gallery : [])];
+    candidates.forEach((raw) => {
+      if (!raw) return;
+      const clean = sanitizeImageUrl(raw);
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        items.push({ type: "image", url: clean });
+      }
+    });
+    if (p.videoUrl) {
+      const cleanVid = sanitizeMediaUrl(p.videoUrl, "video");
+      if (cleanVid) {
+        items.push({ type: "video", url: cleanVid });
+      }
+    }
+    return items;
+  }
+
   function openQuickView(productId, sync = true) {
     const p = state.products.find((item) => item.id === productId);
-    if (!p) return;
+    if (!p || !el.productDetailBody) return;
 
     state.quickViewProductId = p.id;
     const sizes = p.sizes && p.sizes.length ? p.sizes : ["Free Size"];
     state.quickViewSelectedSize = sizes[0];
     state.quickViewQty = 1;
     const isOnSale = p.oldPrice && p.oldPrice > p.price;
+    const discountPct = isOnSale ? Math.round(((p.oldPrice - p.price) / p.oldPrice) * 100) : 0;
+    const isSaved = state.wishlist.includes(p.id);
+    const mediaList = getProductMediaList(p);
+    const shipThreshold = getShippingSettings().freeThreshold;
 
-    el.quickViewBody.innerHTML = `
-      <div class="quickview-image">
-        <img src="${escapeHtml(sanitizeImageUrl(p.image))}" alt="${escapeHtml(p.title)}" />
-      </div>
-      <div class="quickview-info">
-        <span class="eyebrow">${escapeHtml(p.brand)} • ${escapeHtml(p.category)}</span>
-        <h2>${escapeHtml(p.title)}</h2>
-        <p class="product-sub">${escapeHtml(p.subtitle)}</p>
+    let activeMediaIdx = 0;
+    let manualZoom = 1;
+    let hoverZoomActive = false;
+    let focusX = 50;
+    let focusY = 50;
 
-        <div class="quickview-price">
-          <span class="price-now">${formatPKR(p.price)}</span>
-          ${isOnSale ? `<span class="price-old">${formatPKR(p.oldPrice)}</span>` : ""}
+    el.productDetailBody.innerHTML = `
+      <div class="pdp-topbar">
+        <button type="button" class="pdp-back-btn" id="pdpBackBtn">← Back to Collection</button>
+        <div class="pdp-crumbs">
+          <button type="button" id="pdpCrumbHome">Home</button>
+          <span>/</span>
+          <button type="button" id="pdpCrumbCat">${escapeHtml(p.category)}</button>
+          <span>/</span>
+          <button type="button" id="pdpCrumbBrand">${escapeHtml(p.brand)}</button>
+          <span>/</span>
+          <strong>${escapeHtml(p.title)}</strong>
         </div>
+      </div>
 
-        <p style="font-size: 0.9rem; color: var(--ink-secondary); margin-bottom: 1rem;">
-          ${escapeHtml(p.description || "Original branded fashion article curated by BM Collection.")}
-        </p>
-
-        <div class="size-picker">
-          <label>Select Size / Option:</label>
-          <div class="size-options" id="qvSizeOptions">
-            ${sizes
-              .map(
-                (sz, i) => `
-              <button type="button" class="size-btn ${i === 0 ? "active" : ""}" data-size="${escapeHtml(sz)}">${escapeHtml(sz)}</button>
-            `
+      <div class="pdp-layout">
+        <div class="pdp-media-gallery">
+          <div class="pdp-thumbs" id="pdpThumbs">
+            ${mediaList
+              .map((m, idx) =>
+                m.type === "video"
+                  ? `<button type="button" class="pdp-thumb-btn ${idx === 0 ? "active" : ""}" data-media-idx="${idx}" aria-label="Play product video">
+                       <div class="pdp-thumb-video">
+                         <span class="pdp-thumb-play">▶</span>
+                         <span>VIDEO</span>
+                       </div>
+                     </button>`
+                  : `<button type="button" class="pdp-thumb-btn ${idx === 0 ? "active" : ""}" data-media-idx="${idx}" aria-label="View angle ${idx + 1}">
+                       <img src="${escapeHtml(m.url)}" alt="${escapeHtml(p.title)} angle ${idx + 1}" />
+                     </button>`
               )
               .join("")}
           </div>
-        </div>
 
-        <div style="display:flex; align-items:center; gap:0.85rem; margin-bottom:1rem;">
-          <span style="font-size:0.82rem; font-weight:600;">Quantity:</span>
-          <div class="qty-stepper">
-            <button type="button" id="qvQtyDec">−</button>
-            <span id="qvQtyVal">1</span>
-            <button type="button" id="qvQtyInc">+</button>
+          <div class="pdp-stage-wrap">
+            <div class="pdp-stage is-image" id="pdpStage"></div>
+            <div class="pdp-stage-badge" id="pdpStageBadge">1 / ${mediaList.length}</div>
+            <div class="pdp-zoom-bar" id="pdpZoomBar">
+              <button type="button" id="pdpZoomOutBtn" aria-label="Zoom out">−</button>
+              <span class="pdp-zoom-label" id="pdpZoomLabel">100%</span>
+              <button type="button" id="pdpZoomInBtn" aria-label="Zoom in">+</button>
+              <button type="button" id="pdpZoomResetBtn" aria-label="Reset zoom">Reset</button>
+            </div>
+            <div class="pdp-zoom-hint" id="pdpZoomHint">
+              <span>Move cursor over image or tap + / − to zoom fabric details</span>
+              <span>${mediaList.length} ${mediaList.length === 1 ? "view" : "angles & media"}</span>
+            </div>
           </div>
         </div>
 
-        <div class="quickview-actions">
-          <button class="btn btn-primary btn-block" id="qvAddToBagBtn">Add to Shopping Bag</button>
-          <button class="btn btn-whatsapp btn-block" id="qvWhatsAppBtn">Order Instantly via WhatsApp</button>
+        <div class="pdp-info-panel">
+          <span class="eyebrow">${escapeHtml(p.brand)} • ${escapeHtml(p.category)}</span>
+          <h1 class="pdp-title">${escapeHtml(p.title)}</h1>
+          <p class="pdp-subtitle">${escapeHtml(p.subtitle)}</p>
+
+          <div class="pdp-price-row">
+            <span class="price-now">${formatPKR(p.price)}</span>
+            ${isOnSale ? `<span class="price-old">${formatPKR(p.oldPrice)}</span>` : ""}
+            ${isOnSale ? `<span class="pdp-save-pill">SAVE ${discountPct}%</span>` : ""}
+          </div>
+
+          <div class="size-picker">
+            <label>Select Size / Option:</label>
+            <div class="size-options" id="qvSizeOptions">
+              ${sizes
+                .map(
+                  (sz, i) => `
+                <button type="button" class="size-btn ${i === 0 ? "active" : ""}" data-size="${escapeHtml(sz)}">${escapeHtml(sz)}</button>
+              `
+                )
+                .join("")}
+            </div>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:0.85rem; margin-bottom:0.5rem;">
+            <span style="font-size:0.82rem; font-weight:600;">Quantity:</span>
+            <div class="qty-stepper">
+              <button type="button" id="qvQtyDec">−</button>
+              <span id="qvQtyVal">1</span>
+              <button type="button" id="qvQtyInc">+</button>
+            </div>
+          </div>
+
+          <div class="pdp-actions">
+            <button class="btn btn-primary btn-block" id="qvAddToBagBtn">Add to Shopping Bag</button>
+            <button class="btn btn-whatsapp btn-block" id="qvWhatsAppBtn">Order Instantly via WhatsApp</button>
+            <button class="btn btn-outline btn-block" id="pdpWishlistBtn">
+              ${isSaved ? "♥ Saved in Wishlist" : "♡ Save to Wishlist"}
+            </button>
+          </div>
+
+          <div class="pdp-accordions">
+            <details class="pdp-accordion" open>
+              <summary>Details</summary>
+              <div class="pdp-accordion-body">
+                <p>${escapeHtml(p.description || "Original branded fashion article curated by BM Collection.")}</p>
+                <p style="margin-top:0.5rem;"><strong>Brand:</strong> ${escapeHtml(p.brand)} &nbsp;•&nbsp; <strong>Category:</strong> ${escapeHtml(p.category)} &nbsp;•&nbsp; <strong>Code:</strong> ${escapeHtml(p.id)}</p>
+              </div>
+            </details>
+            <details class="pdp-accordion">
+              <summary>Care Instructions</summary>
+              <div class="pdp-accordion-body">
+                Dry clean recommended for embroidered organza, silk, and festive wear. Wash delicate cotton/lawn articles separately in cold water using mild detergent; do not bleach or dry in direct sunlight.
+              </div>
+            </details>
+            <details class="pdp-accordion">
+              <summary>Delivery &amp; Exchange</summary>
+              <div class="pdp-accordion-body">
+                Dispatched nationwide within 24–48 working hours via Cash on Delivery. Free shipping on orders above ${formatPKR(shipThreshold)}. Easy 7-day exchange for unused articles with original brand tags intact.
+              </div>
+            </details>
+          </div>
         </div>
       </div>
     `;
 
-    el.quickViewBody.querySelectorAll(".size-btn").forEach((btn) => {
+    const stage = document.getElementById("pdpStage");
+    const stageBadge = document.getElementById("pdpStageBadge");
+    const zoomBar = document.getElementById("pdpZoomBar");
+    const zoomLabel = document.getElementById("pdpZoomLabel");
+    const thumbsWrap = document.getElementById("pdpThumbs");
+
+    function updateStageTransform() {
+      const img = stage.querySelector("img");
+      if (!img) return;
+      const scale = manualZoom > 1 ? manualZoom : hoverZoomActive ? 2.15 : 1;
+      img.style.transformOrigin = `${focusX}% ${focusY}%`;
+      img.style.transform = `scale(${scale})`;
+      stage.classList.toggle("is-zoomed", scale > 1);
+      if (zoomLabel) zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+    }
+
+    function renderStage() {
+      const item = mediaList[activeMediaIdx] || mediaList[0];
+      manualZoom = 1;
+      hoverZoomActive = false;
+      focusX = 50;
+      focusY = 50;
+
+      if (stageBadge) {
+        stageBadge.textContent = item.type === "video" ? "Product Video" : `${activeMediaIdx + 1} / ${mediaList.length}`;
+      }
+
+      if (item.type === "video") {
+        stage.classList.remove("is-image", "is-zoomed");
+        if (zoomBar) zoomBar.classList.add("hidden");
+        const yt = getYouTubeEmbedUrl(item.url, true);
+        stage.innerHTML = yt
+          ? `<iframe src="${escapeHtml(yt)}" title="${escapeHtml(p.title)} Video" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`
+          : `<video src="${escapeHtml(item.url)}" controls autoplay muted loop playsinline></video>`;
+      } else {
+        stage.classList.add("is-image");
+        if (zoomBar) zoomBar.classList.remove("hidden");
+        stage.innerHTML = `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(p.title)}" draggable="false" />`;
+        updateStageTransform();
+      }
+
+      thumbsWrap.querySelectorAll(".pdp-thumb-btn").forEach((btn, i) => {
+        btn.classList.toggle("active", i === activeMediaIdx);
+      });
+    }
+
+    renderStage();
+
+    thumbsWrap.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-media-idx]");
+      if (!btn) return;
+      activeMediaIdx = Number(btn.dataset.mediaIdx) || 0;
+      renderStage();
+    });
+
+    function updateFocusFromPointer(e) {
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      focusX = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+      focusY = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100));
+    }
+
+    stage.addEventListener("mouseenter", (e) => {
+      if (!stage.classList.contains("is-image")) return;
+      hoverZoomActive = true;
+      updateFocusFromPointer(e);
+      updateStageTransform();
+    });
+
+    stage.addEventListener("mousemove", (e) => {
+      if (!stage.classList.contains("is-image")) return;
+      if (hoverZoomActive || manualZoom > 1) {
+        updateFocusFromPointer(e);
+        updateStageTransform();
+      }
+    });
+
+    stage.addEventListener("mouseleave", () => {
+      if (!stage.classList.contains("is-image")) return;
+      hoverZoomActive = false;
+      if (manualZoom <= 1) {
+        focusX = 50;
+        focusY = 50;
+      }
+      updateStageTransform();
+    });
+
+    stage.addEventListener("click", (e) => {
+      if (!stage.classList.contains("is-image")) return;
+      updateFocusFromPointer(e);
+      manualZoom = manualZoom > 1 ? 1 : 2.2;
+      updateStageTransform();
+    });
+
+    document.getElementById("pdpZoomInBtn").addEventListener("click", () => {
+      manualZoom = Math.min(3.5, Number((manualZoom + 0.5).toFixed(2)));
+      updateStageTransform();
+    });
+    document.getElementById("pdpZoomOutBtn").addEventListener("click", () => {
+      manualZoom = Math.max(1, Number((manualZoom - 0.5).toFixed(2)));
+      hoverZoomActive = false;
+      updateStageTransform();
+    });
+    document.getElementById("pdpZoomResetBtn").addEventListener("click", () => {
+      manualZoom = 1;
+      hoverZoomActive = false;
+      focusX = 50;
+      focusY = 50;
+      updateStageTransform();
+    });
+
+    document.getElementById("pdpBackBtn").addEventListener("click", () => {
+      showView("storefront");
+    });
+    document.getElementById("pdpCrumbHome").addEventListener("click", () => {
+      resetFilters(false);
+      showView("storefront");
+    });
+    document.getElementById("pdpCrumbCat").addEventListener("click", () => {
+      setCategoryFilter(p.category, true);
+    });
+    document.getElementById("pdpCrumbBrand").addEventListener("click", () => {
+      setBrandFilter(p.brand, true);
+    });
+
+    el.productDetailBody.querySelectorAll(".size-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        el.quickViewBody.querySelectorAll(".size-btn").forEach((b) => b.classList.remove("active"));
+        el.productDetailBody.querySelectorAll(".size-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         state.quickViewSelectedSize = btn.dataset.size;
       });
@@ -1275,7 +1517,6 @@
 
     document.getElementById("qvAddToBagBtn").addEventListener("click", () => {
       addToCart(p.id, state.quickViewSelectedSize, state.quickViewQty);
-      closeAllOverlays(false);
       openOverlay(el.cartDrawer, "cart");
     });
 
@@ -1284,7 +1525,14 @@
       window.open(`https://wa.me/${window.BM_DEFAULTS.whatsappNumber}?text=${encodeURIComponent(msg)}`, "_blank");
     });
 
-    openOverlay(el.quickViewModal, "quickview", sync);
+    const pdpWishBtn = document.getElementById("pdpWishlistBtn");
+    pdpWishBtn.addEventListener("click", () => {
+      toggleWishlist(p.id);
+      const nowSaved = state.wishlist.includes(p.id);
+      pdpWishBtn.textContent = nowSaved ? "♥ Saved in Wishlist" : "♡ Save to Wishlist";
+    });
+
+    showView("product", { sync });
   }
 
   // ========================================================================
@@ -1469,12 +1717,13 @@
     el.backdrop.classList.add("hidden");
     el.cartDrawer.classList.add("hidden");
     el.wishlistDrawer.classList.add("hidden");
-    el.quickViewModal.classList.add("hidden");
     el.checkoutModal.classList.add("hidden");
     el.trackOrderModal.classList.add("hidden");
     document.body.style.overflow = "";
     state.activeOverlay = null;
-    state.quickViewProductId = null;
+    if (state.activeView !== "product") {
+      state.quickViewProductId = null;
+    }
     if (sync !== false) syncRoute();
   }
 
@@ -1778,7 +2027,6 @@
     });
 
     el.backdrop.addEventListener("click", () => closeAllOverlays());
-    el.closeQuickViewBtn.addEventListener("click", () => closeAllOverlays());
     el.closeCheckoutBtn.addEventListener("click", () => closeAllOverlays());
     el.checkoutForm.addEventListener("submit", handlePlaceOrder);
 
@@ -1895,7 +2143,9 @@
             state.products = list;
             saveToStorage(STORAGE_KEYS.PRODUCTS, list);
             renderCatalog();
-            if (state.activeView === "admin" && window.BMDashboards) {
+            if (state.activeView === "product" && state.quickViewProductId) {
+              openQuickView(state.quickViewProductId, false);
+            } else if (state.activeView === "admin" && window.BMDashboards) {
               window.BMDashboards.renderAdminDashboard();
             }
           }

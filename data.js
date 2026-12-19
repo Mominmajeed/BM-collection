@@ -69,6 +69,11 @@ window.BM_DEFAULTS = {
       badge: "Sale",
       sizes: ["Unstitched (3-Piece)"],
       image: "assets/images/unstitched-maroon.jpg",
+      gallery: [
+        "assets/images/unstitched-maroon.jpg",
+        "assets/images/maroon-angle-closeup.jpg",
+        "assets/images/maroon-angle-drape.jpg"
+      ],
       description: "Zellbury bestselling deep maroon unstitched lawn collection featuring intricate antique gold floral prints, embroidered organza neckline patch, and silky printed dupatta."
     },
     {

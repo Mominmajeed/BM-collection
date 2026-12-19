@@ -62,6 +62,13 @@
     prodBadge: document.getElementById("prodBadge"),
     prodImageUrl: document.getElementById("prodImageUrl"),
     prodImageFile: document.getElementById("prodImageFile"),
+    prodGalleryUrlInput: document.getElementById("prodGalleryUrlInput"),
+    prodAddGalleryUrlBtn: document.getElementById("prodAddGalleryUrlBtn"),
+    prodGalleryFiles: document.getElementById("prodGalleryFiles"),
+    adminProdGalleryList: document.getElementById("adminProdGalleryList"),
+    prodVideoUrl: document.getElementById("prodVideoUrl"),
+    prodVideoFile: document.getElementById("prodVideoFile"),
+    prodClearVideoBtn: document.getElementById("prodClearVideoBtn"),
     prodDesc: document.getElementById("prodDesc"),
     adminSubmitBtn: document.getElementById("adminSubmitBtn"),
     adminCancelEditBtn: document.getElementById("adminCancelEditBtn"),
@@ -758,11 +765,39 @@
     }
   }
 
+  let adminProductGallery = [];
+
+  function renderAdminProdGallery() {
+    if (!el.adminProdGalleryList) return;
+    if (!adminProductGallery.length) {
+      el.adminProdGalleryList.innerHTML =
+        '<span class="muted-small">No extra angle photos added yet. Upload multiple files or paste URLs above.</span>';
+      return;
+    }
+    el.adminProdGalleryList.innerHTML = adminProductGallery
+      .map(
+        (imgUrl, idx) => `
+          <div class="admin-gallery-thumb">
+            <img src="${S.escapeHtml(S.sanitizeImageUrl(imgUrl))}" alt="Angle ${idx + 1}" />
+            <div class="admin-gallery-thumb-actions">
+              <button type="button" data-gallery-main="${idx}" title="Set as main cover">Main</button>
+              <button type="button" data-gallery-del="${idx}" title="Remove angle">✕</button>
+            </div>
+          </div>
+        `
+      )
+      .join("");
+  }
+
   function resetAdminProductForm() {
     el.editingProductId.value = "";
     el.adminAddProductForm.reset();
     el.prodImageUrl.value = "assets/images/stitched-emerald.jpg";
     el.prodSizes.value = "S, M, L, XL";
+    adminProductGallery = [];
+    if (el.prodVideoUrl) el.prodVideoUrl.value = "";
+    if (el.prodVideoFile) el.prodVideoFile.value = "";
+    renderAdminProdGallery();
     el.adminFormHeading.textContent = "+ Add New Product";
     el.adminSubmitBtn.textContent = "Publish Product to Store";
     el.adminCancelEditBtn.classList.add("hidden");
@@ -781,6 +816,11 @@
     el.prodSizes.value = (p.sizes || []).join(", ");
     el.prodBadge.value = p.badge || "";
     el.prodImageUrl.value = p.image || "";
+    adminProductGallery = Array.isArray(p.gallery)
+      ? p.gallery.filter((url) => url && url !== p.image).slice(0, 5)
+      : [];
+    if (el.prodVideoUrl) el.prodVideoUrl.value = p.videoUrl || "";
+    renderAdminProdGallery();
     el.prodDesc.value = p.description || "";
     el.adminFormHeading.textContent = `Editing: ${p.title}`;
     el.adminSubmitBtn.textContent = "Save Product Changes";
@@ -791,6 +831,11 @@
   async function handleSaveProduct(e) {
     e.preventDefault();
     const editingId = el.editingProductId.value;
+    const primaryImg = S.sanitizeImageUrl(el.prodImageUrl.value);
+    const mergedGallery = [primaryImg, ...adminProductGallery]
+      .map((u) => S.sanitizeImageUrl(u))
+      .filter((u, idx, arr) => u && arr.indexOf(u) === idx)
+      .slice(0, 6);
     const payload = {
       brand: el.prodBrand.value,
       category: el.prodCategory.value,
@@ -803,7 +848,9 @@
         .map((s) => s.trim())
         .filter(Boolean),
       badge: el.prodBadge.value,
-      image: S.sanitizeImageUrl(el.prodImageUrl.value),
+      image: primaryImg,
+      gallery: mergedGallery,
+      videoUrl: el.prodVideoUrl ? el.prodVideoUrl.value.trim() : "",
       description: el.prodDesc.value.trim()
     };
 
@@ -1035,11 +1082,96 @@
     el.prodImageFile.addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      compressImageFile(file, 700, (dataUrl) => {
+      compressImageFile(file, 900, (dataUrl) => {
         el.prodImageUrl.value = dataUrl;
-        S.showToast("Image compressed & loaded for product");
+        S.showToast("Cover photo compressed & loaded");
       });
     });
+
+    if (el.prodAddGalleryUrlBtn && el.prodGalleryUrlInput) {
+      el.prodAddGalleryUrlBtn.addEventListener("click", () => {
+        const raw = el.prodGalleryUrlInput.value.trim();
+        if (!raw) return;
+        if (adminProductGallery.length >= 5) {
+          S.showToast("Maximum 5 extra angle photos per product");
+          return;
+        }
+        adminProductGallery.push(S.sanitizeImageUrl(raw));
+        el.prodGalleryUrlInput.value = "";
+        renderAdminProdGallery();
+      });
+    }
+
+    if (el.prodGalleryFiles) {
+      el.prodGalleryFiles.addEventListener("change", (e) => {
+        const files = Array.from(e.target.files || []);
+        if (!files.length) return;
+        const available = Math.max(0, 5 - adminProductGallery.length);
+        if (!available) {
+          S.showToast("Maximum 5 extra angle photos reached");
+          el.prodGalleryFiles.value = "";
+          return;
+        }
+        files.slice(0, available).forEach((file) => {
+          compressImageFile(file, 850, (dataUrl) => {
+            if (adminProductGallery.length < 5) {
+              adminProductGallery.push(dataUrl);
+              renderAdminProdGallery();
+            }
+          });
+        });
+        S.showToast(`Added ${Math.min(files.length, available)} angle photo(s)`);
+        el.prodGalleryFiles.value = "";
+      });
+    }
+
+    if (el.adminProdGalleryList) {
+      renderAdminProdGallery();
+      el.adminProdGalleryList.addEventListener("click", (e) => {
+        const delBtn = e.target.closest("[data-gallery-del]");
+        const mainBtn = e.target.closest("[data-gallery-main]");
+        if (delBtn) {
+          adminProductGallery.splice(Number(delBtn.dataset.galleryDel), 1);
+          renderAdminProdGallery();
+        } else if (mainBtn) {
+          const idx = Number(mainBtn.dataset.galleryMain);
+          const chosen = adminProductGallery[idx];
+          if (!chosen) return;
+          const prevMain = el.prodImageUrl.value.trim();
+          el.prodImageUrl.value = chosen;
+          adminProductGallery.splice(idx, 1);
+          if (prevMain) adminProductGallery.unshift(prevMain);
+          renderAdminProdGallery();
+          S.showToast("Main cover image swapped");
+        }
+      });
+    }
+
+    if (el.prodVideoFile && el.prodVideoUrl) {
+      el.prodVideoFile.addEventListener("change", (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (file.size > 600 * 1024) {
+          S.showToast("Video over 600KB — paste an MP4 or YouTube URL instead.");
+          el.prodVideoFile.value = "";
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          el.prodVideoUrl.value = reader.result;
+          S.showToast("Product video loaded");
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    if (el.prodClearVideoBtn && el.prodVideoUrl) {
+      el.prodClearVideoBtn.addEventListener("click", () => {
+        el.prodVideoUrl.value = "";
+        if (el.prodVideoFile) el.prodVideoFile.value = "";
+        S.showToast("Product video cleared");
+      });
+    }
 
     if (el.heroSlideFile) {
       el.heroSlideFile.addEventListener("change", (e) => {

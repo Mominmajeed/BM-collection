@@ -13,7 +13,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261220e" />
+  <link rel="stylesheet" href="/styles.css?v=20261220f" />
 </head>
 
 <body>
@@ -624,13 +624,38 @@
                   </div>
                   <div class="form-row">
                     <div class="form-field">
-                      <label for="prodImageUrl">Image Path or URL</label>
+                      <label for="prodImageUrl">Main Cover Image Path or URL</label>
                       <input type="text" id="prodImageUrl" value="assets/images/stitched-emerald.jpg"
                         placeholder="assets/images/... or https://..." />
                     </div>
                     <div class="form-field">
-                      <label for="prodImageFile">Or Upload Image from Device</label>
+                      <label for="prodImageFile">Or Upload Cover Photo</label>
                       <input type="file" id="prodImageFile" accept="image/*" />
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label>Extra Angle Photos (Gallery — up to 6 photos)</label>
+                    <div class="admin-gallery-inputs">
+                      <input type="text" id="prodGalleryUrlInput"
+                        placeholder="Paste angle image URL or assets/images/... and click Add" />
+                      <button type="button" class="btn btn-outline btn-sm" id="prodAddGalleryUrlBtn">+ Add URL</button>
+                      <label class="btn btn-outline btn-sm admin-upload-pill" for="prodGalleryFiles">+ Upload Angles</label>
+                      <input type="file" id="prodGalleryFiles" accept="image/*" multiple class="hidden" />
+                    </div>
+                    <div class="admin-prod-gallery-list" id="adminProdGalleryList"></div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="prodVideoUrl">Optional Product Video URL (MP4 or YouTube)</label>
+                      <div style="display:flex; gap:0.45rem;">
+                        <input type="url" id="prodVideoUrl"
+                          placeholder="https://...mp4 or https://youtube.com/watch?v=..." />
+                        <button type="button" class="btn btn-outline btn-sm" id="prodClearVideoBtn" title="Remove video">✕</button>
+                      </div>
+                    </div>
+                    <div class="form-field">
+                      <label for="prodVideoFile">Or Upload Short Video Clip (&le; 600KB MP4)</label>
+                      <input type="file" id="prodVideoFile" accept="video/mp4,video/webm,video/quicktime" />
                     </div>
                   </div>
                   <div class="form-field">
@@ -839,6 +864,15 @@
         </div>
       </div>
     </section>
+
+    <!-- ===================================================================
+         VIEW 4: FULL-PAGE PRODUCT DETAIL VIEW (MULTI-ANGLE + ZOOM)
+    ==================================================================== -->
+    <section class="product-detail-shell hidden" id="productDetailView">
+      <div class="container" id="productDetailBody">
+        <!-- Populated dynamically when a product is opened -->
+      </div>
+    </section>
   </main>
 
   <!-- Footer -->
@@ -962,15 +996,6 @@
     </div>
   </aside>
 
-  <!-- Product Quick-View Modal -->
-  <div class="modal hidden" id="quickViewModal" role="dialog" aria-modal="true">
-    <div class="modal-card quickview-card">
-      <button class="modal-close" id="closeQuickViewBtn" aria-label="Close product view">✕</button>
-      <div class="quickview-grid" id="quickViewBody">
-        <!-- Populated dynamically -->
-      </div>
-    </div>
-  </div>
 
   <!-- COD Checkout Modal -->
   <div class="modal hidden" id="checkoutModal" role="dialog" aria-modal="true">
@@ -1068,12 +1093,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script src="/data.js?v=20261220e"></script>
-  <script src="/firebase-config.js?v=20261220e"></script>
-  <script src="/firebase-service.js?v=20261220e"></script>
-  <script src="/api-client.js?v=20261220e"></script>
-  <script src="/app.js?v=20261220e"></script>
-  <script src="/dashboards.js?v=20261220e"></script>
+  <script src="/data.js?v=20261220f"></script>
+  <script src="/firebase-config.js?v=20261220f"></script>
+  <script src="/firebase-service.js?v=20261220f"></script>
+  <script src="/api-client.js?v=20261220f"></script>
+  <script src="/app.js?v=20261220f"></script>
+  <script src="/dashboards.js?v=20261220f"></script>
 </body>
 
 </html>

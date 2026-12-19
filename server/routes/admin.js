@@ -86,7 +86,17 @@ function parseProductPayload(body, existingId) {
         .map((s) => s.trim())
         .filter(Boolean);
 
-  return {
+  const primaryImage = sanitizeImageUrl(body.image);
+  const rawGallery = Array.isArray(body.gallery) ? body.gallery : [];
+  const gallerySet = new Set([primaryImage]);
+  rawGallery.forEach((item) => {
+    const clean = sanitizeMediaUrl(item, "image");
+    if (clean) gallerySet.add(clean);
+  });
+  const gallery = [...gallerySet].slice(0, 6);
+  const videoUrl = body.videoUrl ? sanitizeMediaUrl(body.videoUrl, "video") : null;
+
+  const product = {
     id: existingId || "bm-" + Date.now(),
     brand,
     category,
@@ -96,9 +106,19 @@ function parseProductPayload(body, existingId) {
     oldPrice: oldPriceRaw && oldPriceRaw > price ? oldPriceRaw : null,
     badge,
     sizes: sizes.length ? sizes : ["Free Size"],
-    image: sanitizeImageUrl(body.image),
+    image: primaryImage,
+    gallery,
+    videoUrl: videoUrl || null,
     description
   };
+
+  if (Buffer.byteLength(JSON.stringify(product), "utf8") > 900000) {
+    const err = new Error("Product media is too large for database storage. Use fewer or smaller images / external video URL.");
+    err.status = 400;
+    throw err;
+  }
+
+  return product;
 }
 
 router.post("/products", async (req, res, next) => {
