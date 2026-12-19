@@ -95,6 +95,10 @@
       request("/api/admin/announcement", { method: "PUT", body: payload }),
     deleteAnnouncement: () =>
       request("/api/admin/announcement", { method: "DELETE" }),
+    savePromos: (promoCodes) =>
+      request("/api/admin/promos", { method: "PUT", body: { promoCodes } }),
+    saveShippingSettings: (shipping) =>
+      request("/api/admin/shipping", { method: "PUT", body: shipping }),
     seedDefaults: (force = false) =>
       request("/api/admin/seed", { method: "POST", body: { force } })
   };

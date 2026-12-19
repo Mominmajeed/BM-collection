@@ -13,7 +13,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261219c" />
+  <link rel="stylesheet" href="/styles.css?v=20261219e" />
 </head>
 
 <body>
@@ -531,7 +531,7 @@
                   id="adminProdCount">0</span>)</button>
               <button class="dash-nav-btn" data-admin-tab="orders">Orders Manager (<span
                   id="adminOrdersCount">0</span>)</button>
-              <button class="dash-nav-btn" data-admin-tab="brandsCats">Brands &amp; Top Banner</button>
+              <button class="dash-nav-btn" data-admin-tab="brandsCats">Store Setup &amp; Brands</button>
               <button class="dash-nav-btn" data-admin-tab="customers">Customers (<span
                   id="adminCustCount">0</span>)</button>
             </nav>
@@ -711,6 +711,58 @@
                   <button type="button" class="btn btn-outline btn-sm hidden" id="announcementCancelEditBtn">Cancel</button>
                 </form>
                 <div class="announcement-admin-list" id="adminAnnouncementList"></div>
+              </div>
+
+              <div class="brands-cats-manager" style="margin-bottom:1.25rem;">
+                <div class="dash-card">
+                  <h3>Promo &amp; Discount Codes</h3>
+                  <p class="muted-small">Create, edit, pause, or delete real discount codes (e.g. BM11, EID20). Customers get the exact discount at checkout.</p>
+                  <form id="promoCodeForm" class="admin-form" style="margin-top:0.5rem; margin-bottom:0.9rem;">
+                    <input type="hidden" id="editingPromoCodeOriginal" value="" />
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="promoInputCode">Promo Code *</label>
+                        <input type="text" id="promoInputCode" maxlength="20" required placeholder="e.g. BM11" style="text-transform:uppercase;" />
+                      </div>
+                      <div class="form-field">
+                        <label for="promoInputType">Discount Type *</label>
+                        <select id="promoInputType">
+                          <option value="percent">Percent (%)</option>
+                          <option value="fixed">Flat Amount (PKR)</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="promoInputValue">Value (% or PKR) *</label>
+                        <input type="number" id="promoInputValue" min="1" required placeholder="e.g. 10" />
+                      </div>
+                      <div class="form-field" style="justify-content:flex-end;">
+                        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                          <button type="submit" class="btn btn-primary btn-sm" id="promoSubmitBtn">Add Promo Code</button>
+                          <button type="button" class="btn btn-outline btn-sm hidden" id="promoCancelEditBtn">Cancel</button>
+                        </div>
+                      </div>
+                    </div>
+                  </form>
+                  <div class="announcement-admin-list" id="adminPromoList"></div>
+                </div>
+
+                <div class="dash-card">
+                  <h3>Delivery &amp; Shipping Settings</h3>
+                  <p class="muted-small">Control free delivery limit and standard shipping fee across checkout and cart bar.</p>
+                  <form id="shippingSettingsForm" class="admin-form" style="margin-top:0.5rem;">
+                    <div class="form-field">
+                      <label for="shippingThresholdInput">Free Delivery Above (PKR) *</label>
+                      <input type="number" id="shippingThresholdInput" min="0" max="500000" required placeholder="5000" />
+                    </div>
+                    <div class="form-field">
+                      <label for="shippingFeeInput">Standard Delivery Fee (PKR) *</label>
+                      <input type="number" id="shippingFeeInput" min="0" max="10000" required placeholder="250" />
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm">Save Delivery Settings</button>
+                  </form>
+                </div>
               </div>
 
               <div class="brands-cats-manager">
@@ -978,12 +1030,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script src="/data.js?v=20261219c"></script>
-  <script src="/firebase-config.js?v=20261219c"></script>
-  <script src="/firebase-service.js?v=20261219d"></script>
-  <script src="/api-client.js?v=20261219c"></script>
-  <script src="/app.js?v=20261219c"></script>
-  <script src="/dashboards.js?v=20261219c"></script>
+  <script src="/data.js?v=20261219e"></script>
+  <script src="/firebase-config.js?v=20261219e"></script>
+  <script src="/firebase-service.js?v=20261219e"></script>
+  <script src="/api-client.js?v=20261219e"></script>
+  <script src="/app.js?v=20261219e"></script>
+  <script src="/dashboards.js?v=20261219e"></script>
 </body>
 
 </html>

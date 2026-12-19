@@ -12,7 +12,13 @@
     ORDERS: "bm_collection_orders_v1",
     USERS: "bm_collection_users_v1",
     CURRENT_USER: "bm_collection_current_user_v1",
-    ANNOUNCEMENT: "bm_collection_announcement_v1"
+    ANNOUNCEMENT: "bm_collection_announcement_v1",
+    SHIPPING: "bm_collection_shipping_v1"
+  };
+
+  const DEFAULT_SHIPPING = {
+    freeThreshold: 5000,
+    standardFee: 250
   };
 
   const DEFAULT_ANNOUNCEMENT = {
@@ -90,6 +96,8 @@
     brands: loadFromStorage(STORAGE_KEYS.BRANDS, window.BM_DEFAULTS.brands),
     categories: loadFromStorage(STORAGE_KEYS.CATEGORIES, window.BM_DEFAULTS.categories),
     announcement: loadFromStorage(STORAGE_KEYS.ANNOUNCEMENT, DEFAULT_ANNOUNCEMENT),
+    shippingSettings: loadFromStorage(STORAGE_KEYS.SHIPPING, DEFAULT_SHIPPING),
+    promoCodes: [],
     cart: loadFromStorage(STORAGE_KEYS.CART, []),
     wishlist: loadFromStorage(STORAGE_KEYS.WISHLIST, []),
     orders: isCloudMode() ? [] : loadFromStorage(STORAGE_KEYS.ORDERS, []),
@@ -809,6 +817,13 @@
     }
   }
 
+  function getShippingSettings() {
+    const cfg = state.shippingSettings || DEFAULT_SHIPPING;
+    const freeThreshold = Number.isFinite(Number(cfg.freeThreshold)) ? Math.max(0, Number(cfg.freeThreshold)) : FREE_SHIPPING_THRESHOLD;
+    const standardFee = Number.isFinite(Number(cfg.standardFee)) ? Math.max(0, Number(cfg.standardFee)) : STANDARD_SHIPPING_FEE;
+    return { freeThreshold, standardFee };
+  }
+
   function getCartTotals() {
     const items = getVerifiedCartItems();
     if (state.serverQuote && Array.isArray(state.serverQuote.items) && items.length) {
@@ -821,20 +836,22 @@
         promoLabel: state.serverQuote.promoLabel
       };
     }
+    const { freeThreshold, standardFee } = getShippingSettings();
     const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
-    const shipping = subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
+    const shipping = subtotal === 0 || subtotal >= freeThreshold ? 0 : standardFee;
     return { items, subtotal, discount: 0, shipping, total: subtotal + shipping, promoLabel: null };
   }
 
   function renderCart() {
     const { items, subtotal, discount, shipping, total } = getCartTotals();
+    const { freeThreshold } = getShippingSettings();
     state.cart = items;
     const totalQty = items.reduce((sum, i) => sum + i.qty, 0);
     el.cartBadge.textContent = totalQty;
     el.drawerCartCount.textContent = totalQty;
 
-    const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - (subtotal - discount));
-    const pct = Math.min(100, Math.round(((subtotal - discount) / FREE_SHIPPING_THRESHOLD) * 100));
+    const remaining = freeThreshold === 0 ? 0 : Math.max(0, freeThreshold - (subtotal - discount));
+    const pct = freeThreshold === 0 ? 100 : Math.min(100, Math.round(((subtotal - discount) / freeThreshold) * 100));
     el.shippingProgressBar.style.width = `${pct}%`;
     el.shippingProgressText.innerHTML =
       remaining === 0 && subtotal > 0
@@ -1455,6 +1472,11 @@
         const data = await window.BMAPI.getAdminOverview();
         state.orders = data.orders || [];
         state.users = data.users || [];
+        if (Array.isArray(data.promoCodes)) state.promoCodes = data.promoCodes;
+        if (data.shipping) {
+          state.shippingSettings = data.shipping;
+          saveToStorage(STORAGE_KEYS.SHIPPING, data.shipping);
+        }
       } catch (err) {
         console.warn("Admin backend fetch warning:", err.message);
       }
@@ -1496,6 +1518,11 @@
             state.announcement = cat.announcement;
             saveToStorage(STORAGE_KEYS.ANNOUNCEMENT, cat.announcement);
             renderAnnouncementBar();
+          }
+          if (cat.shipping) {
+            state.shippingSettings = cat.shipping;
+            saveToStorage(STORAGE_KEYS.SHIPPING, cat.shipping);
+            renderCart();
           }
           renderBrands();
           renderCategories();
@@ -1599,6 +1626,7 @@
     DEFAULT_ANNOUNCEMENT,
     FREE_SHIPPING_THRESHOLD,
     STANDARD_SHIPPING_FEE,
+    getShippingSettings,
     state,
     loadFromStorage,
     saveToStorage,
@@ -1613,6 +1641,7 @@
     showView,
     syncRoute,
     renderAnnouncementBar,
+    renderCart,
     renderBrands,
     renderCategories,
     renderCatalog,

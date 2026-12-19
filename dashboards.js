@@ -86,7 +86,18 @@
     announcementCancelEditBtn: document.getElementById("announcementCancelEditBtn"),
     announcementResetBtn: document.getElementById("announcementResetBtn"),
     announcementDeleteAllBtn: document.getElementById("announcementDeleteAllBtn"),
-    adminAnnouncementList: document.getElementById("adminAnnouncementList")
+    adminAnnouncementList: document.getElementById("adminAnnouncementList"),
+    promoCodeForm: document.getElementById("promoCodeForm"),
+    editingPromoCodeOriginal: document.getElementById("editingPromoCodeOriginal"),
+    promoInputCode: document.getElementById("promoInputCode"),
+    promoInputType: document.getElementById("promoInputType"),
+    promoInputValue: document.getElementById("promoInputValue"),
+    promoSubmitBtn: document.getElementById("promoSubmitBtn"),
+    promoCancelEditBtn: document.getElementById("promoCancelEditBtn"),
+    adminPromoList: document.getElementById("adminPromoList"),
+    shippingSettingsForm: document.getElementById("shippingSettingsForm"),
+    shippingThresholdInput: document.getElementById("shippingThresholdInput"),
+    shippingFeeInput: document.getElementById("shippingFeeInput")
   };
 
   function getStatusClass(status) {
@@ -240,9 +251,19 @@
       const qty = Math.max(1, Math.floor(Number(item.qty) || 1));
       subtotal += Number(prod.price) * qty;
     }
+    if (order.priceVerified) {
+      const discount = Math.max(0, Number(order.discount || 0));
+      const shipping = Math.max(0, Number(order.shipping || 0));
+      const expectedTotal = Math.max(0, subtotal - discount) + shipping;
+      return { valid: Number(order.total) === expectedTotal, expectedTotal };
+    }
+    const { freeThreshold, standardFee } = S.getShippingSettings ? S.getShippingSettings() : {
+      freeThreshold: S.FREE_SHIPPING_THRESHOLD,
+      standardFee: S.STANDARD_SHIPPING_FEE
+    };
     const discount = order.promoApplied ? Math.round(subtotal * 0.1) : 0;
     const afterDiscount = subtotal - discount;
-    const shipping = afterDiscount >= S.FREE_SHIPPING_THRESHOLD ? 0 : S.STANDARD_SHIPPING_FEE;
+    const shipping = afterDiscount >= freeThreshold ? 0 : standardFee;
     const expectedTotal = afterDiscount + shipping;
     return { valid: Number(order.total) === expectedTotal, expectedTotal };
   }
@@ -531,6 +552,66 @@
       .join("");
 
     renderAdminAnnouncementList();
+    renderAdminPromoAndShipping();
+  }
+
+  function resetPromoForm() {
+    if (!el.editingPromoCodeOriginal) return;
+    el.editingPromoCodeOriginal.value = "";
+    el.promoInputCode.value = "";
+    el.promoInputType.value = "percent";
+    el.promoInputValue.value = "";
+    el.promoSubmitBtn.textContent = "Add Promo Code";
+    el.promoCancelEditBtn.classList.add("hidden");
+  }
+
+  function renderAdminPromoAndShipping() {
+    if (el.shippingThresholdInput && el.shippingFeeInput && S.getShippingSettings) {
+      const cfg = S.getShippingSettings();
+      el.shippingThresholdInput.value = cfg.freeThreshold;
+      el.shippingFeeInput.value = cfg.standardFee;
+    }
+    if (!el.adminPromoList) return;
+    const promos = Array.isArray(S.state.promoCodes) ? S.state.promoCodes : [];
+    if (!promos.length) {
+      el.adminPromoList.innerHTML = `<p class="muted-small" style="margin:0;">No active promo codes. Add a code above (e.g. BM11).</p>`;
+      return;
+    }
+    el.adminPromoList.innerHTML = promos
+      .map((p) => {
+        const isActive = p.active !== false;
+        const badgeCls = isActive ? "delivered" : "cancelled";
+        const desc = p.type === "fixed" ? `PKR ${Number(p.value).toLocaleString("en-PK")} Off` : `${p.value}% Off`;
+        return `
+          <div class="announcement-admin-row">
+            <div class="announcement-admin-text">
+              <strong>${S.escapeHtml(p.code)}</strong> — ${S.escapeHtml(desc)}
+              <span class="status-pill ${badgeCls}" style="margin-left:0.35rem;">${isActive ? "Active" : "Paused"}</span>
+            </div>
+            <div class="inv-actions">
+              <button type="button" class="btn btn-outline btn-sm" data-toggle-promo="${S.escapeHtml(p.code)}">${isActive ? "Pause" : "Activate"}</button>
+              <button type="button" class="btn btn-outline btn-sm" data-edit-promo="${S.escapeHtml(p.code)}">Edit</button>
+              <button type="button" class="btn btn-outline btn-sm" data-del-promo="${S.escapeHtml(p.code)}">Delete</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  async function persistPromos(nextPromos, toastMsg) {
+    try {
+      if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+        S.showToast("Live backend server is required to manage promo codes.");
+        return;
+      }
+      const res = await window.BMAPI.savePromos(nextPromos);
+      S.state.promoCodes = Array.isArray(res.promoCodes) ? res.promoCodes : nextPromos;
+      renderAdminPromoAndShipping();
+      S.showToast(toastMsg);
+    } catch (err) {
+      S.showToast(err.message || "Failed to update promo codes");
+    }
   }
 
   function resetAnnouncementForm() {
@@ -1157,6 +1238,121 @@
           },
           "Default top announcement restored!"
         );
+      });
+    }
+
+    // Promo Codes CRUD & Delivery Settings
+    if (el.promoCodeForm) {
+      el.promoCodeForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const code = el.promoInputCode.value.trim().toUpperCase();
+        const type = el.promoInputType.value === "fixed" ? "fixed" : "percent";
+        const value = Math.round(Number(el.promoInputValue.value));
+
+        if (!/^[A-Z0-9_-]{2,20}$/.test(code)) {
+          S.showToast("Promo code must be 2–20 letters/numbers (no spaces).");
+          return;
+        }
+        if (type === "percent" && (!Number.isFinite(value) || value < 1 || value > 90)) {
+          S.showToast("Percent discount must be between 1% and 90%.");
+          return;
+        }
+        if (type === "fixed" && (!Number.isFinite(value) || value < 50 || value > 50000)) {
+          S.showToast("Flat PKR discount must be between PKR 50 and PKR 50,000.");
+          return;
+        }
+
+        const current = Array.isArray(S.state.promoCodes) ? [...S.state.promoCodes] : [];
+        const editingOriginal = el.editingPromoCodeOriginal.value;
+
+        if (editingOriginal) {
+          if (
+            code !== editingOriginal &&
+            current.some((p) => p.code === code)
+          ) {
+            S.showToast(`Promo code "${code}" already exists.`);
+            return;
+          }
+          const updated = current.map((p) =>
+            p.code === editingOriginal ? { ...p, code, type, value } : p
+          );
+          await persistPromos(updated, `Promo code "${code}" updated!`);
+        } else {
+          if (current.some((p) => p.code === code)) {
+            S.showToast(`Promo code "${code}" already exists.`);
+            return;
+          }
+          await persistPromos(
+            [...current, { code, type, value, active: true }],
+            `Promo code "${code}" created!`
+          );
+        }
+        resetPromoForm();
+      });
+
+      el.promoCancelEditBtn.addEventListener("click", resetPromoForm);
+
+      el.adminPromoList.addEventListener("click", async (e) => {
+        const toggleBtn = e.target.closest("[data-toggle-promo]");
+        const editBtn = e.target.closest("[data-edit-promo]");
+        const delBtn = e.target.closest("[data-del-promo]");
+        const current = Array.isArray(S.state.promoCodes) ? [...S.state.promoCodes] : [];
+
+        if (toggleBtn) {
+          const code = toggleBtn.dataset.togglePromo;
+          const next = current.map((p) =>
+            p.code === code ? { ...p, active: p.active === false } : p
+          );
+          const target = next.find((p) => p.code === code);
+          await persistPromos(
+            next,
+            target && target.active ? `Promo "${code}" activated` : `Promo "${code}" paused`
+          );
+          return;
+        }
+
+        if (editBtn) {
+          const code = editBtn.dataset.editPromo;
+          const found = current.find((p) => p.code === code);
+          if (found) {
+            el.editingPromoCodeOriginal.value = found.code;
+            el.promoInputCode.value = found.code;
+            el.promoInputType.value = found.type === "fixed" ? "fixed" : "percent";
+            el.promoInputValue.value = found.value;
+            el.promoSubmitBtn.textContent = "Save Code";
+            el.promoCancelEditBtn.classList.remove("hidden");
+            el.promoInputCode.focus();
+          }
+          return;
+        }
+
+        if (delBtn) {
+          const code = delBtn.dataset.delPromo;
+          const next = current.filter((p) => p.code !== code);
+          resetPromoForm();
+          await persistPromos(next, `Promo code "${code}" deleted`);
+        }
+      });
+    }
+
+    if (el.shippingSettingsForm) {
+      el.shippingSettingsForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const freeThreshold = Math.round(Number(el.shippingThresholdInput.value));
+        const standardFee = Math.round(Number(el.shippingFeeInput.value));
+        try {
+          if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+            S.showToast("Live backend server is required to save delivery settings.");
+            return;
+          }
+          const res = await window.BMAPI.saveShippingSettings({ freeThreshold, standardFee });
+          S.state.shippingSettings = res.shipping;
+          S.saveToStorage(S.STORAGE_KEYS.SHIPPING, res.shipping);
+          if (S.renderCart) S.renderCart();
+          S.showToast("Delivery settings saved!");
+        } catch (err) {
+          S.showToast(err.message || "Failed to save delivery settings");
+        }
       });
     }
   }

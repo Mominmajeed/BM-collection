@@ -18,7 +18,7 @@ const {
   requireBackendReady,
   optionalAuth
 } = require("../firebaseAdmin");
-const { calculateOrderQuote } = require("../pricing");
+const { calculateOrderQuote, getStorePricingSettings } = require("../pricing");
 const { isEmailAlertConfigured, sendOrderAlertEmail } = require("../notifications");
 
 const router = express.Router();
@@ -61,7 +61,8 @@ const DEFAULT_ANNOUNCEMENT = {
 router.get("/catalog", requireBackendReady, async (req, res, next) => {
   try {
     const db = getDb();
-    const [prodSnap, brandSnap, catSnap, settingsDoc] = await Promise.all([
+    const [{ shipping }, prodSnap, brandSnap, catSnap, settingsDoc] = await Promise.all([
+      getStorePricingSettings(db),
       db.collection(COLLECTIONS.PRODUCTS).orderBy("createdAt", "desc").get(),
       db.collection(COLLECTIONS.BRANDS).orderBy("order", "asc").get(),
       db.collection(COLLECTIONS.CATEGORIES).orderBy("order", "asc").get(),
@@ -80,7 +81,8 @@ router.get("/catalog", requireBackendReady, async (req, res, next) => {
       products: prodSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       brands: brandSnap.docs.map((d) => d.data()),
       categories: catSnap.docs.map((d) => d.data()),
-      announcement
+      announcement,
+      shipping
     });
   } catch (err) {
     next(err);

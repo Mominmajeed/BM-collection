@@ -12,6 +12,11 @@ const {
   slugId
 } = require("../config");
 const { COLLECTIONS, getDb, requireAdmin } = require("../firebaseAdmin");
+const {
+  getStorePricingSettings,
+  normalizePromoList,
+  normalizeShippingSettings
+} = require("../pricing");
 
 const router = express.Router();
 
@@ -29,18 +34,21 @@ function loadDefaultsFromDataJs() {
   return sandbox.window.BM_DEFAULTS;
 }
 
-// Fetch all orders and customers (Admin only)
+// Fetch all orders, customers, and pricing settings (Admin only)
 router.get("/overview", async (req, res, next) => {
   try {
     const db = getDb();
-    const [ordersSnap, usersSnap] = await Promise.all([
+    const [ordersSnap, usersSnap, pricing] = await Promise.all([
       db.collection(COLLECTIONS.ORDERS).orderBy("createdAt", "desc").get(),
-      db.collection(COLLECTIONS.USERS).get()
+      db.collection(COLLECTIONS.USERS).get(),
+      getStorePricingSettings(db)
     ]);
 
     res.json({
       orders: ordersSnap.docs.map((d) => d.data()),
-      users: usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      users: usersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      promoCodes: pricing.promoCodes,
+      shipping: pricing.shipping
     });
   } catch (err) {
     next(err);
@@ -226,6 +234,55 @@ router.delete("/announcement", async (req, res, next) => {
       .set({ announcement, updatedAt: Date.now() }, { merge: true });
 
     res.json({ announcement });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put("/promos", async (req, res, next) => {
+  try {
+    const rawList = Array.isArray(req.body?.promoCodes) ? req.body.promoCodes : [];
+    if (rawList.length > 20) {
+      return res.status(400).json({ error: "Maximum 20 promo codes are allowed." });
+    }
+    const promoCodes = normalizePromoList(rawList);
+    const seen = new Set();
+    for (const p of promoCodes) {
+      if (seen.has(p.code)) {
+        return res.status(400).json({ error: `Duplicate promo code "${p.code}".` });
+      }
+      seen.add(p.code);
+    }
+
+    await getDb()
+      .collection(COLLECTIONS.SETTINGS)
+      .doc("storefront")
+      .set({ promoCodes, updatedAt: Date.now() }, { merge: true });
+
+    res.json({ promoCodes });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put("/shipping", async (req, res, next) => {
+  try {
+    const freeRaw = Number(req.body?.freeThreshold);
+    const feeRaw = Number(req.body?.standardFee);
+    if (!Number.isFinite(freeRaw) || freeRaw < 0 || freeRaw > 500000) {
+      return res.status(400).json({ error: "Free delivery threshold must be between PKR 0 and PKR 500,000." });
+    }
+    if (!Number.isFinite(feeRaw) || feeRaw < 0 || feeRaw > 10000) {
+      return res.status(400).json({ error: "Delivery fee must be between PKR 0 and PKR 10,000." });
+    }
+    const shipping = normalizeShippingSettings({ freeThreshold: freeRaw, standardFee: feeRaw });
+
+    await getDb()
+      .collection(COLLECTIONS.SETTINGS)
+      .doc("storefront")
+      .set({ shipping, updatedAt: Date.now() }, { merge: true });
+
+    res.json({ shipping });
   } catch (err) {
     next(err);
   }

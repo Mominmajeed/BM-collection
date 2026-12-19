@@ -11,17 +11,87 @@ const {
 } = require("./config");
 const { COLLECTIONS, getDb } = require("./firebaseAdmin");
 
+function getDefaultPromoCodes() {
+  return Object.entries(PROMO_CODES || {}).map(([code, cfg]) => ({
+    code: String(code).toUpperCase(),
+    type: cfg.type === "fixed" ? "fixed" : "percent",
+    value: Number(cfg.value) || 10,
+    label: cfg.label || `${cfg.value}% Off (${code})`,
+    active: true
+  }));
+}
+
+function normalizePromoList(rawList) {
+  return rawList
+    .map((p) => {
+      const code = String(p?.code || "").trim().toUpperCase();
+      if (!/^[A-Z0-9_-]{2,20}$/.test(code)) return null;
+      const type = p?.type === "fixed" ? "fixed" : "percent";
+      const value = Math.round(Number(p?.value));
+      if (!Number.isFinite(value)) return null;
+      if (type === "percent" && (value < 1 || value > 90)) return null;
+      if (type === "fixed" && (value < 50 || value > 50000)) return null;
+      const label =
+        type === "percent"
+          ? `${value}% Off (${code})`
+          : `PKR ${value.toLocaleString("en-PK")} Off (${code})`;
+      return {
+        code,
+        type,
+        value,
+        label,
+        active: p?.active !== false
+      };
+    })
+    .filter(Boolean);
+}
+
+function normalizeShippingSettings(raw) {
+  const freeRaw = Number(raw?.freeThreshold);
+  const feeRaw = Number(raw?.standardFee);
+  const freeThreshold = Number.isFinite(freeRaw) && freeRaw >= 0 && freeRaw <= 500000
+    ? Math.round(freeRaw)
+    : FREE_SHIPPING_THRESHOLD;
+  const standardFee = Number.isFinite(feeRaw) && feeRaw >= 0 && feeRaw <= 10000
+    ? Math.round(feeRaw)
+    : STANDARD_SHIPPING_FEE;
+  return { freeThreshold, standardFee };
+}
+
+async function getStorePricingSettings(db = getDb()) {
+  try {
+    const doc = await db.collection(COLLECTIONS.SETTINGS).doc("storefront").get();
+    const data = doc.exists ? doc.data() || {} : {};
+    const promoCodes = Array.isArray(data.promoCodes)
+      ? normalizePromoList(data.promoCodes)
+      : getDefaultPromoCodes();
+    const shipping = data.shipping ? normalizeShippingSettings(data.shipping) : {
+      freeThreshold: FREE_SHIPPING_THRESHOLD,
+      standardFee: STANDARD_SHIPPING_FEE
+    };
+    return { promoCodes, shipping };
+  } catch {
+    return {
+      promoCodes: getDefaultPromoCodes(),
+      shipping: { freeThreshold: FREE_SHIPPING_THRESHOLD, standardFee: STANDARD_SHIPPING_FEE }
+    };
+  }
+}
+
 /**
  * Resolves requested cart items against authoritative Firestore product records
  * and computes subtotal, promo discount, shipping fee, and final total.
  */
 async function calculateOrderQuote(rawItems, rawPromoCode) {
+  const db = getDb();
+  const { promoCodes, shipping: shippingCfg } = await getStorePricingSettings(db);
+
   if (!Array.isArray(rawItems) || !rawItems.length) {
     return {
       items: [],
       subtotal: 0,
       discount: 0,
-      shipping: STANDARD_SHIPPING_FEE,
+      shipping: shippingCfg.standardFee,
       total: 0,
       promoApplied: false,
       promoCode: null,
@@ -35,7 +105,6 @@ async function calculateOrderQuote(rawItems, rawPromoCode) {
     throw err;
   }
 
-  const db = getDb();
   const requestedIds = [...new Set(rawItems.map((i) => String(i.id || "").trim()).filter(Boolean))];
 
   const productMap = new Map();
@@ -84,14 +153,16 @@ async function calculateOrderQuote(rawItems, rawPromoCode) {
   const subtotal = verifiedItems.reduce((sum, item) => sum + item.price * item.qty, 0);
 
   const code = String(rawPromoCode || "").trim().toUpperCase();
-  const promo = code ? PROMO_CODES[code] : null;
+  const promo = code ? promoCodes.find((p) => p.active !== false && p.code === code) : null;
   let discount = 0;
   if (promo && promo.type === "percent") {
     discount = Math.round(subtotal * (promo.value / 100));
+  } else if (promo && promo.type === "fixed") {
+    discount = Math.min(subtotal, Math.round(promo.value));
   }
 
   const afterDiscount = Math.max(0, subtotal - discount);
-  const shipping = subtotal === 0 || afterDiscount >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
+  const shipping = subtotal === 0 || afterDiscount >= shippingCfg.freeThreshold ? 0 : shippingCfg.standardFee;
   const total = afterDiscount + shipping;
 
   return {
@@ -106,4 +177,9 @@ async function calculateOrderQuote(rawItems, rawPromoCode) {
   };
 }
 
-module.exports = { calculateOrderQuote };
+module.exports = {
+  calculateOrderQuote,
+  getStorePricingSettings,
+  normalizePromoList,
+  normalizeShippingSettings
+};
