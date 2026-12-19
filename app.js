@@ -15,7 +15,8 @@
     ANNOUNCEMENT: "bm_collection_announcement_v1",
     SHIPPING: "bm_collection_shipping_v1",
     GUEST_CLAIMS: "bm_collection_guest_claims_v1",
-    HERO_SLIDES: "bm_collection_hero_slides_v1"
+    HERO_SLIDES: "bm_collection_hero_slides_v1",
+    GRID_COLS: "bm_collection_grid_cols_v1"
   };
 
   const DEFAULT_HERO_SLIDES = [
@@ -178,6 +179,7 @@
     announcement: loadFromStorage(STORAGE_KEYS.ANNOUNCEMENT, DEFAULT_ANNOUNCEMENT),
     shippingSettings: loadFromStorage(STORAGE_KEYS.SHIPPING, DEFAULT_SHIPPING),
     heroSlides: loadFromStorage(STORAGE_KEYS.HERO_SLIDES, DEFAULT_HERO_SLIDES),
+    gridCols: loadFromStorage(STORAGE_KEYS.GRID_COLS, null),
     promoCodes: [],
     cart: loadFromStorage(STORAGE_KEYS.CART, []),
     wishlist: loadFromStorage(STORAGE_KEYS.WISHLIST, []),
@@ -250,6 +252,7 @@
     activeFilterText: document.getElementById("activeFilterText"),
     clearFiltersBtn: document.getElementById("clearFiltersBtn"),
     resetAllFiltersTop: document.getElementById("resetAllFiltersTop"),
+    catalogViewModes: document.getElementById("catalogViewModes"),
     productGrid: document.getElementById("productGrid"),
 
     backdrop: document.getElementById("backdrop"),
@@ -739,6 +742,27 @@
 
     updateHeroTransform(false);
     startHeroAutoplay();
+  }
+
+  function applyGridCols(cols) {
+    if (!el.productGrid) return;
+    const w = window.innerWidth;
+    const fallback = w > 860 ? 4 : 2;
+    let active = Number(cols || state.gridCols || fallback);
+    if (w <= 560 && active > 2) active = 2;
+    else if (w <= 860 && active > 3) active = 3;
+
+    if (state.gridCols) {
+      el.productGrid.setAttribute("data-cols", String(active));
+    } else {
+      el.productGrid.removeAttribute("data-cols");
+    }
+
+    if (el.catalogViewModes) {
+      el.catalogViewModes.querySelectorAll(".grid-mode-btn").forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.gridCols) === active);
+      });
+    }
   }
 
   function renderBrands() {
@@ -1618,7 +1642,19 @@
       if (nextCount !== heroVisibleCount) {
         renderHeroCarousel();
       }
+      applyGridCols();
     });
+
+    if (el.catalogViewModes) {
+      el.catalogViewModes.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-grid-cols]");
+        if (!btn) return;
+        const cols = Number(btn.dataset.gridCols);
+        state.gridCols = cols;
+        saveToStorage(STORAGE_KEYS.GRID_COLS, cols);
+        applyGridCols(cols);
+      });
+    }
 
     el.brandsStrip.addEventListener("click", (e) => {
       const card = e.target.closest(".brand-card");
@@ -1926,6 +1962,7 @@
     renderBrands();
     renderCategories();
     renderCatalog();
+    applyGridCols();
     renderCart();
     renderWishlist();
     updateHeaderUserLabel();
