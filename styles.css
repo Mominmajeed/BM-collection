@@ -1664,6 +1664,33 @@ h1, h2, h3 {
   font-weight: 500;
 }
 
+.announcement-admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.announcement-admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+}
+
+.announcement-admin-text {
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+  min-width: 0;
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}
+
 /* Toast */
 .toast-container {
   position: fixed;

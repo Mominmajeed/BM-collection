@@ -12,7 +12,8 @@ const COLLECTIONS = {
   BRANDS: "brands",
   CATEGORIES: "categories",
   ORDERS: "orders",
-  USERS: "users"
+  USERS: "users",
+  SETTINGS: "settings"
 };
 
 let initialized = false;

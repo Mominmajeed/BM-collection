@@ -91,6 +91,10 @@
       }),
     deleteOrder: (orderId) =>
       request(`/api/admin/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" }),
+    saveAnnouncement: (payload) =>
+      request("/api/admin/announcement", { method: "PUT", body: payload }),
+    deleteAnnouncement: () =>
+      request("/api/admin/announcement", { method: "DELETE" }),
     seedDefaults: (force = false) =>
       request("/api/admin/seed", { method: "POST", body: { force } })
   };

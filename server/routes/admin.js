@@ -196,6 +196,41 @@ router.patch("/orders/:orderId/status", async (req, res, next) => {
   }
 });
 
+router.put("/announcement", async (req, res, next) => {
+  try {
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const items = rawItems
+      .map((item) => String(item || "").trim().slice(0, 140))
+      .filter(Boolean)
+      .slice(0, 6);
+    const enabled = req.body?.enabled !== false && items.length > 0;
+    const announcement = { enabled, items };
+
+    await getDb()
+      .collection(COLLECTIONS.SETTINGS)
+      .doc("storefront")
+      .set({ announcement, updatedAt: Date.now() }, { merge: true });
+
+    res.json({ announcement });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete("/announcement", async (req, res, next) => {
+  try {
+    const announcement = { enabled: false, items: [] };
+    await getDb()
+      .collection(COLLECTIONS.SETTINGS)
+      .doc("storefront")
+      .set({ announcement, updatedAt: Date.now() }, { merge: true });
+
+    res.json({ announcement });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.delete("/orders/:orderId", async (req, res, next) => {
   try {
     const orderId = String(req.params.orderId || "").trim();

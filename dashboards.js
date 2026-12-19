@@ -78,7 +78,15 @@
     addCategoryForm: document.getElementById("addCategoryForm"),
     newCategoryName: document.getElementById("newCategoryName"),
     adminCategoriesCloud: document.getElementById("adminCategoriesCloud"),
-    adminCustomersList: document.getElementById("adminCustomersList")
+    adminCustomersList: document.getElementById("adminCustomersList"),
+    announcementForm: document.getElementById("announcementForm"),
+    editingAnnouncementIdx: document.getElementById("editingAnnouncementIdx"),
+    announcementLineInput: document.getElementById("announcementLineInput"),
+    announcementSubmitBtn: document.getElementById("announcementSubmitBtn"),
+    announcementCancelEditBtn: document.getElementById("announcementCancelEditBtn"),
+    announcementResetBtn: document.getElementById("announcementResetBtn"),
+    announcementDeleteAllBtn: document.getElementById("announcementDeleteAllBtn"),
+    adminAnnouncementList: document.getElementById("adminAnnouncementList")
   };
 
   function getStatusClass(status) {
@@ -521,6 +529,59 @@
           `<span class="chip-item">${S.escapeHtml(c.name)} <button type="button" class="remove-item-btn" data-del-cat="${S.escapeHtml(c.name)}" title="Remove">×</button></span>`
       )
       .join("");
+
+    renderAdminAnnouncementList();
+  }
+
+  function resetAnnouncementForm() {
+    if (!el.editingAnnouncementIdx) return;
+    el.editingAnnouncementIdx.value = "";
+    el.announcementLineInput.value = "";
+    el.announcementSubmitBtn.textContent = "Add Line";
+    el.announcementCancelEditBtn.classList.add("hidden");
+  }
+
+  function renderAdminAnnouncementList() {
+    if (!el.adminAnnouncementList) return;
+    const ann = S.state.announcement || { enabled: false, items: [] };
+    const items = Array.isArray(ann.items) ? ann.items : [];
+    if (!ann.enabled || !items.length) {
+      el.adminAnnouncementList.innerHTML = `<p class="muted-small" style="margin:0;">Top bar is currently hidden/deleted. Add a line above or click "Restore Defaults" to show it again.</p>`;
+      return;
+    }
+    el.adminAnnouncementList.innerHTML = items
+      .map(
+        (line, idx) => `
+          <div class="announcement-admin-row">
+            <span class="announcement-admin-text">${S.escapeHtml(line)}</span>
+            <div class="inv-actions">
+              <button type="button" class="btn btn-outline btn-sm" data-edit-ann="${idx}">Edit</button>
+              <button type="button" class="btn btn-outline btn-sm" data-del-ann="${idx}">Delete</button>
+            </div>
+          </div>
+        `
+      )
+      .join("");
+  }
+
+  async function persistAnnouncement(nextAnn, toastMsg) {
+    try {
+      let saved = nextAnn;
+      if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+        const res =
+          nextAnn.enabled && nextAnn.items.length
+            ? await window.BMAPI.saveAnnouncement(nextAnn)
+            : await window.BMAPI.deleteAnnouncement();
+        if (res && res.announcement) saved = res.announcement;
+      }
+      S.state.announcement = saved;
+      S.saveToStorage(S.STORAGE_KEYS.ANNOUNCEMENT, saved);
+      if (S.renderAnnouncementBar) S.renderAnnouncementBar();
+      renderAdminAnnouncementList();
+      S.showToast(toastMsg);
+    } catch (err) {
+      S.showToast(err.message || "Failed to update top announcement bar");
+    }
   }
 
   function resetAdminProductForm() {
@@ -1021,6 +1082,83 @@
       renderAdminDashboard();
       S.showToast("Category removed");
     });
+
+    // Top Announcement Bar CRUD (Edit, Add, Delete, Hide, Restore)
+    if (el.announcementForm) {
+      el.announcementForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const text = el.announcementLineInput.value.trim();
+        if (!text) return;
+        const currentItems = Array.isArray(S.state.announcement?.items)
+          ? [...S.state.announcement.items]
+          : [];
+        const editIdxRaw = el.editingAnnouncementIdx.value;
+        const isEdit = editIdxRaw !== "";
+        if (isEdit) {
+          const idx = Number(editIdxRaw);
+          if (idx >= 0 && idx < currentItems.length) currentItems[idx] = text;
+        } else {
+          if (currentItems.length >= 6) {
+            S.showToast("Maximum 6 announcement lines allowed");
+            return;
+          }
+          currentItems.push(text);
+        }
+        await persistAnnouncement(
+          { enabled: true, items: currentItems },
+          isEdit ? "Top announcement updated!" : "Announcement line added!"
+        );
+        resetAnnouncementForm();
+      });
+
+      el.announcementCancelEditBtn.addEventListener("click", resetAnnouncementForm);
+
+      el.adminAnnouncementList.addEventListener("click", async (e) => {
+        const editBtn = e.target.closest("[data-edit-ann]");
+        const delBtn = e.target.closest("[data-del-ann]");
+        const currentItems = Array.isArray(S.state.announcement?.items)
+          ? [...S.state.announcement.items]
+          : [];
+
+        if (editBtn) {
+          const idx = Number(editBtn.dataset.editAnn);
+          if (idx >= 0 && idx < currentItems.length) {
+            el.editingAnnouncementIdx.value = String(idx);
+            el.announcementLineInput.value = currentItems[idx];
+            el.announcementSubmitBtn.textContent = "Save Line";
+            el.announcementCancelEditBtn.classList.remove("hidden");
+            el.announcementLineInput.focus();
+          }
+          return;
+        }
+
+        if (delBtn) {
+          const idx = Number(delBtn.dataset.delAnn);
+          const nextItems = currentItems.filter((_, i) => i !== idx);
+          resetAnnouncementForm();
+          await persistAnnouncement(
+            { enabled: nextItems.length > 0, items: nextItems },
+            nextItems.length ? "Announcement line deleted" : "Top announcement bar deleted"
+          );
+        }
+      });
+
+      el.announcementDeleteAllBtn.addEventListener("click", async () => {
+        resetAnnouncementForm();
+        await persistAnnouncement({ enabled: false, items: [] }, "Top announcement bar deleted");
+      });
+
+      el.announcementResetBtn.addEventListener("click", async () => {
+        resetAnnouncementForm();
+        await persistAnnouncement(
+          {
+            enabled: true,
+            items: [...(S.DEFAULT_ANNOUNCEMENT?.items || [])]
+          },
+          "Default top announcement restored!"
+        );
+      });
+    }
   }
 
   bindDashboardEvents();

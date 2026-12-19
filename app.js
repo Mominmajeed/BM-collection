@@ -11,7 +11,17 @@
     WISHLIST: "bm_collection_wishlist_v1",
     ORDERS: "bm_collection_orders_v1",
     USERS: "bm_collection_users_v1",
-    CURRENT_USER: "bm_collection_current_user_v1"
+    CURRENT_USER: "bm_collection_current_user_v1",
+    ANNOUNCEMENT: "bm_collection_announcement_v1"
+  };
+
+  const DEFAULT_ANNOUNCEMENT = {
+    enabled: true,
+    items: [
+      "100% Original Brands Guarantee",
+      "Free Delivery Nationwide Above PKR 5,000",
+      "Use Code BM10 for 10% Off"
+    ]
   };
 
   const FREE_SHIPPING_THRESHOLD = 5000;
@@ -79,6 +89,7 @@
     products: loadFromStorage(STORAGE_KEYS.PRODUCTS, window.BM_DEFAULTS.products),
     brands: loadFromStorage(STORAGE_KEYS.BRANDS, window.BM_DEFAULTS.brands),
     categories: loadFromStorage(STORAGE_KEYS.CATEGORIES, window.BM_DEFAULTS.categories),
+    announcement: loadFromStorage(STORAGE_KEYS.ANNOUNCEMENT, DEFAULT_ANNOUNCEMENT),
     cart: loadFromStorage(STORAGE_KEYS.CART, []),
     wishlist: loadFromStorage(STORAGE_KEYS.WISHLIST, []),
     orders: isCloudMode() ? [] : loadFromStorage(STORAGE_KEYS.ORDERS, []),
@@ -107,6 +118,8 @@
 
   // DOM References
   const el = {
+    announcementBar: document.getElementById("announcementBar"),
+    announcementInner: document.getElementById("announcementInner"),
     storefrontView: document.getElementById("storefrontView"),
     userDashboardView: document.getElementById("userDashboardView"),
     adminDashboardView: document.getElementById("adminDashboardView"),
@@ -492,8 +505,23 @@
   }
 
   // ========================================================================
-  // Render Brands, Categories & Catalog
+  // Render Top Announcement Bar, Brands, Categories & Catalog
   // ========================================================================
+  function renderAnnouncementBar() {
+    if (!el.announcementBar || !el.announcementInner) return;
+    const ann = state.announcement || DEFAULT_ANNOUNCEMENT;
+    const items = Array.isArray(ann.items) ? ann.items.map((s) => String(s || "").trim()).filter(Boolean) : [];
+    const active = ann.enabled !== false && items.length > 0;
+    el.announcementBar.classList.toggle("hidden", !active);
+    if (!active) {
+      el.announcementInner.innerHTML = "";
+      return;
+    }
+    el.announcementInner.innerHTML = items
+      .map((line) => `<span>${escapeHtml(line)}</span>`)
+      .join('<span class="dot">•</span>');
+  }
+
   function renderBrands() {
     el.brandsStrip.innerHTML = state.brands
       .map((b) => {
@@ -1464,6 +1492,11 @@
             state.categories = cat.categories;
             saveToStorage(STORAGE_KEYS.CATEGORIES, cat.categories);
           }
+          if (cat.announcement) {
+            state.announcement = cat.announcement;
+            saveToStorage(STORAGE_KEYS.ANNOUNCEMENT, cat.announcement);
+            renderAnnouncementBar();
+          }
           renderBrands();
           renderCategories();
           renderCatalog();
@@ -1548,6 +1581,7 @@
   }
 
   function init() {
+    renderAnnouncementBar();
     renderBrands();
     renderCategories();
     renderCatalog();
@@ -1562,6 +1596,7 @@
   // Export clean API for dashboards.js
   window.BMStore = {
     STORAGE_KEYS,
+    DEFAULT_ANNOUNCEMENT,
     FREE_SHIPPING_THRESHOLD,
     STANDARD_SHIPPING_FEE,
     state,
@@ -1577,6 +1612,7 @@
     refreshPrivateDataFromBackend,
     showView,
     syncRoute,
+    renderAnnouncementBar,
     renderBrands,
     renderCategories,
     renderCatalog,

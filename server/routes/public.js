@@ -48,20 +48,39 @@ router.get("/health", (req, res) => {
   });
 });
 
-// Public catalog (products, brands, categories)
+const DEFAULT_ANNOUNCEMENT = {
+  enabled: true,
+  items: [
+    "100% Original Brands Guarantee",
+    "Free Delivery Nationwide Above PKR 5,000",
+    "Use Code BM10 for 10% Off"
+  ]
+};
+
+// Public catalog (products, brands, categories, storefront settings)
 router.get("/catalog", requireBackendReady, async (req, res, next) => {
   try {
     const db = getDb();
-    const [prodSnap, brandSnap, catSnap] = await Promise.all([
+    const [prodSnap, brandSnap, catSnap, settingsDoc] = await Promise.all([
       db.collection(COLLECTIONS.PRODUCTS).orderBy("createdAt", "desc").get(),
       db.collection(COLLECTIONS.BRANDS).orderBy("order", "asc").get(),
-      db.collection(COLLECTIONS.CATEGORIES).orderBy("order", "asc").get()
+      db.collection(COLLECTIONS.CATEGORIES).orderBy("order", "asc").get(),
+      db.collection(COLLECTIONS.SETTINGS).doc("storefront").get()
     ]);
+
+    const rawAnn = settingsDoc.exists ? settingsDoc.data()?.announcement : null;
+    const announcement = rawAnn
+      ? {
+          enabled: rawAnn.enabled !== false && Array.isArray(rawAnn.items) && rawAnn.items.length > 0,
+          items: Array.isArray(rawAnn.items) ? rawAnn.items.map((s) => String(s || "").trim()).filter(Boolean) : []
+        }
+      : DEFAULT_ANNOUNCEMENT;
 
     res.json({
       products: prodSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       brands: brandSnap.docs.map((d) => d.data()),
-      categories: catSnap.docs.map((d) => d.data())
+      categories: catSnap.docs.map((d) => d.data()),
+      announcement
     });
   } catch (err) {
     next(err);
