@@ -146,6 +146,7 @@
     userDashboardView: document.getElementById("userDashboardView"),
     adminDashboardView: document.getElementById("adminDashboardView"),
 
+    siteHeader: document.getElementById("siteHeader"),
     mainNav: document.getElementById("mainNav"),
     mobileMenuBtn: document.getElementById("mobileMenuBtn"),
     mobileNavCloseBtn: document.getElementById("mobileNavCloseBtn"),
@@ -499,6 +500,7 @@
   // View Switching (Storefront <-> User Dashboard <-> Admin Dashboard)
   // ========================================================================
   function closeMobileNav() {
+    if (el.siteHeader) el.siteHeader.classList.remove("menu-open");
     if (el.mainNav) el.mainNav.classList.remove("open");
     if (el.mobileNavBackdrop) el.mobileNavBackdrop.classList.add("hidden");
     if (!state.activeOverlay) document.body.style.overflow = "";
@@ -506,6 +508,7 @@
 
   function openMobileNav() {
     closeAllOverlays(false);
+    if (el.siteHeader) el.siteHeader.classList.add("menu-open");
     if (el.mainNav) el.mainNav.classList.add("open");
     if (el.mobileNavBackdrop) el.mobileNavBackdrop.classList.remove("hidden");
     document.body.style.overflow = "hidden";

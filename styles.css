@@ -1744,14 +1744,19 @@ h1, h2, h3 {
     backdrop-filter: none;
     background: #0A0A0A;
   }
+  .site-header.menu-open {
+    z-index: 125;
+  }
   .mobile-menu-btn {
     display: flex;
     flex-shrink: 0;
+    position: relative;
+    z-index: 2;
   }
   .mobile-nav-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.55);
+    background: rgba(0, 0, 0, 0.58);
     backdrop-filter: blur(2px);
     z-index: 115;
   }
@@ -1761,6 +1766,7 @@ h1, h2, h3 {
     left: 0;
     bottom: 0;
     width: min(300px, 82vw);
+    height: 100vh;
     height: 100dvh;
     background: #0A0A0A;
     border-right: 1px solid rgba(255, 255, 255, 0.16);
@@ -1773,10 +1779,14 @@ h1, h2, h3 {
     overflow-y: auto;
     box-shadow: var(--shadow-lg);
     transform: translateX(-105%);
-    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.26s;
   }
   .main-nav.open {
     transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
   }
   .mobile-nav-header {
     display: flex;
