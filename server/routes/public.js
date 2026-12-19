@@ -12,6 +12,7 @@ const {
   DEFAULT_PRODUCT_INFO_SECTIONS,
   DEFAULT_PAYMENT_ACCOUNTS,
   normalizePhone,
+  normalizePhone11,
   getPhoneVariants,
   sanitizeOrderForClient
 } = require("../config");
@@ -144,7 +145,7 @@ router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (r
     const { items, promoCode, customer, phone, city, payment, address, notes, paymentTxnId, paymentProofImage } = req.body || {};
 
     const cleanCustomer = String(customer || "").trim();
-    const cleanPhone = String(phone || "").trim();
+    const cleanPhone = normalizePhone11(phone);
     const cleanCity = String(city || "").trim();
     const cleanPayment = String(payment || "").trim();
     const cleanAddress = String(address || "").trim();
@@ -153,8 +154,8 @@ router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (r
     if (cleanCustomer.length < 2 || cleanCustomer.length > 80) {
       return res.status(400).json({ error: "Please enter a valid full name." });
     }
-    if (normalizePhone(cleanPhone).length < 10 || normalizePhone(cleanPhone).length > 15) {
-      return res.status(400).json({ error: "Please enter a valid Pakistani mobile number." });
+    if (cleanPhone.length !== 11) {
+      return res.status(400).json({ error: "Mobile number must be exactly 11 digits (e.g. 03001234567)." });
     }
     if (cleanCity.length < 2 || cleanCity.length > 60) {
       return res.status(400).json({ error: "Please select a valid city." });

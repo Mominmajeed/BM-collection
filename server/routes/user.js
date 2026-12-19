@@ -4,7 +4,7 @@
 
 const express = require("express");
 const { COLLECTIONS, getDb, requireAuth } = require("../firebaseAdmin");
-const { normalizePhone, getPhoneVariants, sanitizeOrderForClient } = require("../config");
+const { normalizePhone, normalizePhone11, getPhoneVariants, sanitizeOrderForClient } = require("../config");
 
 const router = express.Router();
 
@@ -128,15 +128,16 @@ router.put("/profile", async (req, res, next) => {
   try {
     const { name, phone, city, address } = req.body || {};
     const cleanName = String(name || "").trim().slice(0, 80);
-    const cleanPhone = String(phone || "").trim().slice(0, 25);
+    const rawPhoneInput = String(phone || "").trim();
+    const cleanPhone = rawPhoneInput ? normalizePhone11(rawPhoneInput) : "";
     const cleanCity = String(city || "").trim().slice(0, 60);
     const cleanAddress = String(address || "").trim().slice(0, 300);
 
     if (cleanName.length < 2) {
       return res.status(400).json({ error: "Name must be at least 2 characters." });
     }
-    if (cleanPhone && normalizePhone(cleanPhone).length < 10) {
-      return res.status(400).json({ error: "Please enter a valid mobile number." });
+    if (rawPhoneInput && cleanPhone.length !== 11) {
+      return res.status(400).json({ error: "Mobile number must be exactly 11 digits (e.g. 03001234567)." });
     }
 
     const updates = {

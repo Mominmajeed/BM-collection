@@ -140,6 +140,14 @@
     }
   }
 
+  function sanitizePhone11(phone) {
+    let digits = String(phone || "").replace(/\D/g, "");
+    if (digits.startsWith("923") && digits.length === 12) {
+      digits = "0" + digits.slice(2);
+    }
+    return digits.slice(0, 11);
+  }
+
   function getPhoneVariants(phone) {
     const digits = String(phone || "").replace(/\D/g, "");
     if (!digits || digits.length < 10) return [];
@@ -1805,7 +1813,9 @@
     const user = getCurrentUser();
     if (user) {
       if (!document.getElementById("custName").value) document.getElementById("custName").value = user.name || "";
-      if (!document.getElementById("custPhone").value) document.getElementById("custPhone").value = user.phone || "";
+      if (!document.getElementById("custPhone").value) {
+        document.getElementById("custPhone").value = sanitizePhone11(user.phone || "");
+      }
       if (user.city && document.getElementById("custCity").querySelector(`option[value="${user.city}"]`)) {
         document.getElementById("custCity").value = user.city;
       }
@@ -1835,12 +1845,17 @@
     }
 
     const customer = document.getElementById("custName").value.trim();
-    const phone = document.getElementById("custPhone").value.trim();
+    const phone = sanitizePhone11(document.getElementById("custPhone").value);
     const city = document.getElementById("custCity").value;
     const payment = document.getElementById("custPayment").value;
     const address = document.getElementById("custAddress").value.trim();
     const notes = document.getElementById("custNotes").value.trim();
     const paymentTxnId = el.custTxnId ? el.custTxnId.value.trim() : "";
+
+    if (phone.length !== 11) {
+      showToast("Mobile number must be exactly 11 digits (e.g. 03001234567).");
+      return;
+    }
 
     if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
       showToast("Backend server is required to place verified orders.");
@@ -1937,7 +1952,16 @@
   async function handleTrackOrder(e) {
     e.preventDefault();
     const query = el.trackOrderInput.value.trim().toUpperCase();
-    const phone = el.trackOrderPhone ? el.trackOrderPhone.value.trim() : "";
+    const phone = el.trackOrderPhone ? sanitizePhone11(el.trackOrderPhone.value) : "";
+
+    if (phone.length !== 11) {
+      el.trackOrderResult.innerHTML = `
+        <div class="active-filters-bar" style="margin-bottom:0;">
+          <span>Please enter a valid 11-digit mobile number (e.g. 03001234567).</span>
+        </div>
+      `;
+      return;
+    }
 
     let order = null;
     if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
@@ -2298,6 +2322,15 @@
     el.backdrop.addEventListener("click", () => closeAllOverlays());
     el.closeCheckoutBtn.addEventListener("click", () => closeAllOverlays());
     el.checkoutForm.addEventListener("submit", handlePlaceOrder);
+
+    ["regPhone", "profPhone", "payJazzNumber", "payEasyNumber", "custPhone", "trackOrderPhone"].forEach((id) => {
+      const input = document.getElementById(id);
+      if (!input) return;
+      input.addEventListener("input", () => {
+        const clean = sanitizePhone11(input.value);
+        if (input.value !== clean) input.value = clean;
+      });
+    });
     if (el.custPayment) {
       el.custPayment.addEventListener("change", renderCheckoutPaymentBox);
     }
@@ -2555,6 +2588,7 @@
     savePrivateToStorage,
     sanitizeImageUrl,
     sanitizeMediaUrl,
+    sanitizePhone11,
     getPhoneVariants,
     formatPKR,
     escapeHtml,

@@ -13,7 +13,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261220h" />
+  <link rel="stylesheet" href="/styles.css?v=20261220i" />
 </head>
 
 <body>
@@ -326,7 +326,7 @@
                 </div>
                 <div class="form-field">
                   <label for="regPhone">Mobile / WhatsApp *</label>
-                  <input type="tel" id="regPhone" required placeholder="03XX-XXXXXXX" />
+                  <input type="tel" id="regPhone" inputmode="numeric" maxlength="11" minlength="11" pattern="[0-9]{11}" title="Enter 11-digit mobile number (e.g. 03001234567)" required placeholder="03XXXXXXXXX (11 digits)" />
                 </div>
               </div>
               <div class="form-row">
@@ -436,7 +436,7 @@
                     </div>
                     <div class="form-field">
                       <label for="profPhone">Mobile / WhatsApp</label>
-                      <input type="tel" id="profPhone" required />
+                      <input type="tel" id="profPhone" inputmode="numeric" maxlength="11" minlength="11" pattern="[0-9]{11}" title="Enter 11-digit mobile number (e.g. 03001234567)" required placeholder="03XXXXXXXXX (11 digits)" />
                     </div>
                   </div>
                   <div class="form-row">
@@ -882,7 +882,7 @@
                     </div>
                     <div class="form-field">
                       <label for="payJazzNumber">JazzCash Mobile Number</label>
-                      <input type="text" id="payJazzNumber" maxlength="40" placeholder="e.g. 0300-XXXXXXX" />
+                      <input type="tel" id="payJazzNumber" inputmode="numeric" maxlength="11" pattern="([0-9]{11})?" title="Enter 11-digit mobile number (e.g. 03001234567)" placeholder="03XXXXXXXXX (11 digits)" />
                     </div>
                   </div>
                   <div class="form-row">
@@ -892,7 +892,7 @@
                     </div>
                     <div class="form-field">
                       <label for="payEasyNumber">Easypaisa Mobile Number</label>
-                      <input type="text" id="payEasyNumber" maxlength="40" placeholder="e.g. 0345-XXXXXXX" />
+                      <input type="tel" id="payEasyNumber" inputmode="numeric" maxlength="11" pattern="([0-9]{11})?" title="Enter 11-digit mobile number (e.g. 03451234567)" placeholder="03XXXXXXXXX (11 digits)" />
                     </div>
                   </div>
                   <div class="form-row">
@@ -1101,7 +1101,7 @@
             </div>
             <div class="form-field">
               <label for="custPhone">Mobile / WhatsApp Number *</label>
-              <input type="tel" id="custPhone" required placeholder="03XX-XXXXXXX" />
+              <input type="tel" id="custPhone" inputmode="numeric" maxlength="11" minlength="11" pattern="[0-9]{11}" title="Enter 11-digit mobile number (e.g. 03001234567)" required placeholder="03XXXXXXXXX (11 digits)" />
             </div>
           </div>
           <div class="form-row">
@@ -1185,7 +1185,7 @@
       <form id="trackOrderForm" class="admin-form" style="margin-top:0;">
         <div class="form-row">
           <input type="text" id="trackOrderInput" required placeholder="Order ID (e.g. BM-123456)" />
-          <input type="tel" id="trackOrderPhone" required placeholder="Mobile (03XX-XXXXXXX)" />
+          <input type="tel" id="trackOrderPhone" inputmode="numeric" maxlength="11" minlength="11" pattern="[0-9]{11}" title="Enter 11-digit mobile number (e.g. 03001234567)" required placeholder="03XXXXXXXXX (11 digits)" />
         </div>
         <button type="submit" class="btn btn-primary btn-sm">Check Status</button>
       </form>
@@ -1201,12 +1201,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script src="/data.js?v=20261220h"></script>
-  <script src="/firebase-config.js?v=20261220h"></script>
-  <script src="/firebase-service.js?v=20261220h"></script>
-  <script src="/api-client.js?v=20261220h"></script>
-  <script src="/app.js?v=20261220h"></script>
-  <script src="/dashboards.js?v=20261220h"></script>
+  <script src="/data.js?v=20261220i"></script>
+  <script src="/firebase-config.js?v=20261220i"></script>
+  <script src="/firebase-service.js?v=20261220i"></script>
+  <script src="/api-client.js?v=20261220i"></script>
+  <script src="/app.js?v=20261220i"></script>
+  <script src="/dashboards.js?v=20261220i"></script>
 </body>
 
 </html>

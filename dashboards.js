@@ -280,7 +280,7 @@
 
     // Profile form values
     document.getElementById("profName").value = user.name || "";
-    document.getElementById("profPhone").value = user.phone || "";
+    document.getElementById("profPhone").value = S.sanitizePhone11 ? S.sanitizePhone11(user.phone || "") : (user.phone || "");
     document.getElementById("profEmail").value = user.email || "";
     document.getElementById("profCity").value = user.city || "";
     document.getElementById("profAddress").value = user.address || "";
@@ -713,9 +713,9 @@
     if (el.paymentAccountsForm) {
       const acc = S.state.paymentAccounts || {};
       if (el.payJazzTitle) el.payJazzTitle.value = acc.jazzcashTitle || "";
-      if (el.payJazzNumber) el.payJazzNumber.value = acc.jazzcashNumber || "";
+      if (el.payJazzNumber) el.payJazzNumber.value = S.sanitizePhone11 ? S.sanitizePhone11(acc.jazzcashNumber || "") : (acc.jazzcashNumber || "");
       if (el.payEasyTitle) el.payEasyTitle.value = acc.easypaisaTitle || "";
-      if (el.payEasyNumber) el.payEasyNumber.value = acc.easypaisaNumber || "";
+      if (el.payEasyNumber) el.payEasyNumber.value = S.sanitizePhone11 ? S.sanitizePhone11(acc.easypaisaNumber || "") : (acc.easypaisaNumber || "");
       if (el.payBankName) el.payBankName.value = acc.bankName || "";
       if (el.payBankTitle) el.payBankTitle.value = acc.bankAccountTitle || "";
       if (el.payBankIban) el.payBankIban.value = acc.bankIban || "";
@@ -1081,10 +1081,17 @@
     el.userRegisterForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const name = document.getElementById("regName").value.trim();
-      const phone = document.getElementById("regPhone").value.trim();
+      const phone = S.sanitizePhone11
+        ? S.sanitizePhone11(document.getElementById("regPhone").value)
+        : document.getElementById("regPhone").value.trim();
       const email = document.getElementById("regEmail").value.trim();
       const city = document.getElementById("regCity").value.trim();
       const password = document.getElementById("regPassword").value;
+
+      if (phone.length !== 11) {
+        S.showToast("Mobile number must be exactly 11 digits (e.g. 03001234567).");
+        return;
+      }
 
       if (!window.BMFirebase || !window.BMFirebase.isEnabled()) {
         S.showToast("Authentication service unavailable. Please configure Firebase.");
@@ -1148,11 +1155,18 @@
       if (!user) return;
       const updates = {
         name: document.getElementById("profName").value.trim(),
-        phone: document.getElementById("profPhone").value.trim(),
+        phone: S.sanitizePhone11
+          ? S.sanitizePhone11(document.getElementById("profPhone").value)
+          : document.getElementById("profPhone").value.trim(),
         email: user.email,
         city: document.getElementById("profCity").value.trim(),
         address: document.getElementById("profAddress").value.trim()
       };
+
+      if (updates.phone.length !== 11) {
+        S.showToast("Mobile number must be exactly 11 digits (e.g. 03001234567).");
+        return;
+      }
 
       try {
         if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
@@ -1992,14 +2006,26 @@
         e.preventDefault();
         const payload = {
           jazzcashTitle: el.payJazzTitle.value.trim(),
-          jazzcashNumber: el.payJazzNumber.value.trim(),
+          jazzcashNumber: S.sanitizePhone11
+            ? S.sanitizePhone11(el.payJazzNumber.value)
+            : el.payJazzNumber.value.trim(),
           easypaisaTitle: el.payEasyTitle.value.trim(),
-          easypaisaNumber: el.payEasyNumber.value.trim(),
+          easypaisaNumber: S.sanitizePhone11
+            ? S.sanitizePhone11(el.payEasyNumber.value)
+            : el.payEasyNumber.value.trim(),
           bankName: el.payBankName.value.trim(),
           bankAccountTitle: el.payBankTitle.value.trim(),
           bankIban: el.payBankIban.value.trim(),
           instructions: el.payInstructions.value.trim()
         };
+        if (payload.jazzcashNumber && payload.jazzcashNumber.length !== 11) {
+          S.showToast("JazzCash mobile number must be exactly 11 digits.");
+          return;
+        }
+        if (payload.easypaisaNumber && payload.easypaisaNumber.length !== 11) {
+          S.showToast("Easypaisa mobile number must be exactly 11 digits.");
+          return;
+        }
         try {
           if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
             S.showToast("Live backend server is required to save payment accounts.");

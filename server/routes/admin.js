@@ -11,6 +11,7 @@ const {
   DEFAULT_HERO_SLIDES,
   DEFAULT_PRODUCT_INFO_SECTIONS,
   DEFAULT_PAYMENT_ACCOUNTS,
+  normalizePhone11,
   sanitizeImageUrl,
   sanitizeMediaUrl,
   sanitizeOrderForClient,
@@ -304,11 +305,23 @@ router.put("/product-sections", async (req, res, next) => {
 router.put("/payment-accounts", async (req, res, next) => {
   try {
     const b = req.body || {};
+    const jazzRaw = String(b.jazzcashNumber || "").trim();
+    const easyRaw = String(b.easypaisaNumber || "").trim();
+    const jazzDigits = jazzRaw ? normalizePhone11(jazzRaw) : "";
+    const easyDigits = easyRaw ? normalizePhone11(easyRaw) : "";
+
+    if (jazzRaw && jazzDigits.length !== 11) {
+      return res.status(400).json({ error: "JazzCash mobile number must be exactly 11 digits (e.g. 03001234567)." });
+    }
+    if (easyRaw && easyDigits.length !== 11) {
+      return res.status(400).json({ error: "Easypaisa mobile number must be exactly 11 digits (e.g. 03451234567)." });
+    }
+
     const paymentAccounts = {
       jazzcashTitle: String(b.jazzcashTitle || "").trim().slice(0, 80),
-      jazzcashNumber: String(b.jazzcashNumber || "").trim().slice(0, 40),
+      jazzcashNumber: jazzDigits,
       easypaisaTitle: String(b.easypaisaTitle || "").trim().slice(0, 80),
-      easypaisaNumber: String(b.easypaisaNumber || "").trim().slice(0, 40),
+      easypaisaNumber: easyDigits,
       bankName: String(b.bankName || "").trim().slice(0, 80),
       bankAccountTitle: String(b.bankAccountTitle || "").trim().slice(0, 80),
       bankIban: String(b.bankIban || "").trim().slice(0, 60),

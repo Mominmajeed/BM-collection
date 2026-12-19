@@ -138,6 +138,14 @@ function normalizePhone(phone) {
   return String(phone || "").replace(/\D/g, "");
 }
 
+function normalizePhone11(phone) {
+  let digits = normalizePhone(phone);
+  if (digits.startsWith("923") && digits.length === 12) {
+    digits = "0" + digits.slice(2);
+  }
+  return digits.slice(0, 11);
+}
+
 function getPhoneVariants(phone) {
   const digits = normalizePhone(phone);
   if (!digits || digits.length < 10) return [];
@@ -171,6 +179,7 @@ module.exports = {
   sanitizeMediaUrl,
   slugId,
   normalizePhone,
+  normalizePhone11,
   getPhoneVariants,
   sanitizeOrderForClient
 };
