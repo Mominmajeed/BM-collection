@@ -8,7 +8,9 @@ const rateLimit = require("express-rate-limit");
 const {
   ALLOWED_PAYMENT_METHODS,
   ADMIN_EMAIL,
-  normalizePhone
+  normalizePhone,
+  getPhoneVariants,
+  sanitizeOrderForClient
 } = require("../config");
 const {
   COLLECTIONS,
@@ -153,10 +155,12 @@ router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (r
     }
 
     const now = Date.now();
+    const claimToken = req.user ? null : crypto.randomBytes(16).toString("hex");
     const orderRecord = {
       orderId,
       userId: req.user ? req.user.uid : null,
-      userEmail: req.user ? req.user.email || null : null,
+      userEmail: req.user && req.user.email ? String(req.user.email).toLowerCase() : null,
+      ...(claimToken ? { claimToken } : {}),
       date: new Date(now).toLocaleString("en-PK"),
       createdAt: now,
       customer: cleanCustomer,
@@ -187,7 +191,11 @@ router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (r
       console.warn("[BM Email Alert Warning]", emailErr.message);
     }
 
-    res.status(201).json({ order: orderRecord, emailAlertSent });
+    res.status(201).json({
+      order: sanitizeOrderForClient(orderRecord),
+      ...(claimToken ? { claimToken } : {}),
+      emailAlertSent
+    });
   } catch (err) {
     next(err);
   }
@@ -207,10 +215,10 @@ router.get("/orders/track/:orderId", trackLimiter, requireBackendReady, optional
     const order = doc.data();
     const isAdmin = Boolean(req.user && (req.user.email || "").toLowerCase() === ADMIN_EMAIL);
     const isOwner = Boolean(req.user && order.userId && order.userId === req.user.uid);
+    const queryVariants = getPhoneVariants(phoneQuery);
+    const orderVariants = getPhoneVariants(order.phoneDigits || order.phone);
     const phoneMatches = Boolean(
-      phoneQuery &&
-        phoneQuery.length >= 10 &&
-        (order.phoneDigits || normalizePhone(order.phone)) === phoneQuery
+      queryVariants.length && queryVariants.some((v) => orderVariants.includes(v))
     );
 
     if (!isAdmin && !isOwner && !phoneMatches) {

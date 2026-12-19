@@ -118,11 +118,17 @@
   // ========================================================================
   function getUserOrders(user) {
     if (!user) return [];
-    return S.state.orders.filter(
-      (o) =>
-        o.userId === user.id ||
-        (user.email && o.userEmail && o.userEmail.toLowerCase() === user.email.toLowerCase())
-    );
+    const userEmail = user.email ? user.email.toLowerCase() : "";
+    const userPhones = S.getPhoneVariants ? S.getPhoneVariants(user.phone) : [];
+    return S.state.orders.filter((o) => {
+      if (o.userId && o.userId === user.id) return true;
+      if (userEmail && o.userEmail && o.userEmail.toLowerCase() === userEmail) return true;
+      if (userPhones.length && S.getPhoneVariants) {
+        const orderPhones = S.getPhoneVariants(o.phoneDigits || o.phone);
+        if (orderPhones.some((p) => userPhones.includes(p))) return true;
+      }
+      return false;
+    });
   }
 
   function switchUserTab(tabName, { sync = true } = {}) {
@@ -138,7 +144,12 @@
 
   function renderOrderCards(orders) {
     if (!orders.length) {
-      return `<p style="color:var(--ink-muted); padding:1.25rem 0;">No orders yet. Explore our Stitched, Unstitched, Stoles &amp; Jewelry collections to place your first COD order!</p>`;
+      const user = S.getCurrentUser();
+      const missingPhoneTip =
+        user && !user.phone
+          ? `<br/><small style="color:var(--ink-secondary);">Ordered before creating your account? Save your checkout mobile number in <strong>Profile &amp; Address</strong> to link past orders automatically.</small>`
+          : "";
+      return `<p style="color:var(--ink-muted); padding:1.25rem 0;">No orders yet. Explore our Stitched, Unstitched, Stoles &amp; Jewelry collections to place your first COD order!${missingPhoneTip}</p>`;
     }
 
     return `<div class="admin-orders-list">` + orders
@@ -801,7 +812,7 @@
         if (profile) {
           if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
             try {
-              const saved = await window.BMAPI.saveUserProfile({ name, phone, city, address: "" });
+              const saved = await window.BMAPI.updateUserProfile({ name, phone, city, address: "" });
               if (saved && saved.profile) {
                 Object.assign(profile, saved.profile);
               }
@@ -863,6 +874,7 @@
         if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
           const res = await window.BMAPI.updateUserProfile(updates);
           Object.assign(user, res.profile || updates);
+          await S.refreshPrivateDataFromBackend();
         } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
           await window.BMFirebase.updateUserProfile(user.id, updates);
           Object.assign(user, updates);

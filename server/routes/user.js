@@ -4,22 +4,98 @@
 
 const express = require("express");
 const { COLLECTIONS, getDb, requireAuth } = require("../firebaseAdmin");
-const { normalizePhone } = require("../config");
+const { normalizePhone, getPhoneVariants, sanitizeOrderForClient } = require("../config");
 
 const router = express.Router();
 
 router.use(requireAuth);
 
+router.post("/claim-orders", async (req, res, next) => {
+  try {
+    const rawClaims = Array.isArray(req.body?.claims) ? req.body.claims.slice(0, 20) : [];
+    if (!rawClaims.length) {
+      return res.json({ claimed: [] });
+    }
+
+    const db = getDb();
+    const emailLower = req.user.email ? String(req.user.email).toLowerCase() : null;
+    const claimed = [];
+
+    for (const item of rawClaims) {
+      const orderId = String(item?.orderId || "").trim().toUpperCase();
+      const token = String(item?.claimToken || "").trim();
+      if (!orderId || !token) continue;
+
+      const ref = db.collection(COLLECTIONS.ORDERS).doc(orderId);
+      const doc = await ref.get();
+      if (!doc.exists) continue;
+      const data = doc.data();
+      if (!data.userId && data.claimToken && data.claimToken === token) {
+        await ref.update({
+          userId: req.user.uid,
+          ...(emailLower ? { userEmail: emailLower } : {}),
+          updatedAt: Date.now()
+        });
+        claimed.push(orderId);
+      }
+    }
+
+    res.json({ claimed });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get("/orders", async (req, res, next) => {
   try {
-    const snap = await getDb()
-      .collection(COLLECTIONS.ORDERS)
-      .where("userId", "==", req.user.uid)
-      .get();
+    const db = getDb();
+    const ordersCol = db.collection(COLLECTIONS.ORDERS);
+    const emailLower = req.user.email ? String(req.user.email).toLowerCase() : "";
 
-    const orders = snap.docs
-      .map((d) => d.data())
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const userDoc = await db.collection(COLLECTIONS.USERS).doc(req.user.uid).get();
+    const profilePhone = userDoc.exists ? userDoc.data()?.phone || "" : "";
+    const phoneVariants = getPhoneVariants(profilePhone);
+
+    const queries = [ordersCol.where("userId", "==", req.user.uid).get()];
+    if (emailLower) {
+      queries.push(ordersCol.where("userEmail", "==", emailLower).get());
+    }
+    if (phoneVariants.length) {
+      queries.push(ordersCol.where("phoneDigits", "in", phoneVariants).get());
+    }
+
+    const snaps = await Promise.all(queries);
+    const mergedMap = new Map();
+    const linkUpdates = [];
+
+    for (const snap of snaps) {
+      for (const doc of snap.docs) {
+        const data = doc.data();
+        const isGuestOrder = !data.userId;
+        const ownedByUser = data.userId === req.user.uid;
+        if (!ownedByUser && !isGuestOrder) continue;
+
+        if (isGuestOrder) {
+          linkUpdates.push(
+            doc.ref.update({
+              userId: req.user.uid,
+              ...(emailLower && !data.userEmail ? { userEmail: emailLower } : {})
+            })
+          );
+          data.userId = req.user.uid;
+          if (emailLower && !data.userEmail) data.userEmail = emailLower;
+        }
+        mergedMap.set(doc.id, sanitizeOrderForClient(data));
+      }
+    }
+
+    if (linkUpdates.length) {
+      await Promise.allSettled(linkUpdates);
+    }
+
+    const orders = [...mergedMap.values()].sort(
+      (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
+    );
 
     res.json({ orders });
   } catch (err) {
@@ -67,7 +143,8 @@ router.put("/profile", async (req, res, next) => {
       id: req.user.uid,
       name: cleanName,
       phone: cleanPhone,
-      email: req.user.email || "",
+      phoneDigits: normalizePhone(cleanPhone),
+      email: (req.user.email || "").toLowerCase(),
       city: cleanCity,
       address: cleanAddress,
       updatedAt: Date.now()

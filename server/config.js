@@ -54,6 +54,25 @@ function normalizePhone(phone) {
   return String(phone || "").replace(/\D/g, "");
 }
 
+function getPhoneVariants(phone) {
+  const digits = normalizePhone(phone);
+  if (!digits || digits.length < 10) return [];
+  const variants = new Set([digits]);
+  const last10 = digits.slice(-10);
+  if (last10.length === 10 && last10.startsWith("3")) {
+    variants.add("0" + last10);
+    variants.add("92" + last10);
+    variants.add(last10);
+  }
+  return [...variants].slice(0, 10);
+}
+
+function sanitizeOrderForClient(order) {
+  if (!order || typeof order !== "object") return order;
+  const { claimToken, ...rest } = order;
+  return rest;
+}
+
 module.exports = {
   ADMIN_EMAIL,
   FREE_SHIPPING_THRESHOLD,
@@ -63,5 +82,7 @@ module.exports = {
   ALLOWED_ORDER_STATUSES,
   sanitizeImageUrl,
   slugId,
-  normalizePhone
+  normalizePhone,
+  getPhoneVariants,
+  sanitizeOrderForClient
 };

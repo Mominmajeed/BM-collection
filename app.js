@@ -13,7 +13,8 @@
     USERS: "bm_collection_users_v1",
     CURRENT_USER: "bm_collection_current_user_v1",
     ANNOUNCEMENT: "bm_collection_announcement_v1",
-    SHIPPING: "bm_collection_shipping_v1"
+    SHIPPING: "bm_collection_shipping_v1",
+    GUEST_CLAIMS: "bm_collection_guest_claims_v1"
   };
 
   const DEFAULT_SHIPPING = {
@@ -65,6 +66,19 @@
     } catch (err) {
       console.warn("Storage write failed:", err);
     }
+  }
+
+  function getPhoneVariants(phone) {
+    const digits = String(phone || "").replace(/\D/g, "");
+    if (!digits || digits.length < 10) return [];
+    const variants = new Set([digits]);
+    const last10 = digits.slice(-10);
+    if (last10.length === 10 && last10.startsWith("3")) {
+      variants.add("0" + last10);
+      variants.add("92" + last10);
+      variants.add(last10);
+    }
+    return [...variants];
   }
 
   function sanitizeImageUrl(url) {
@@ -1118,6 +1132,14 @@
         notes
       });
       createdOrder = res.order;
+      if (res.claimToken && createdOrder && createdOrder.orderId) {
+        const claims = loadFromStorage(STORAGE_KEYS.GUEST_CLAIMS, []);
+        const nextClaims = [
+          ...claims.filter((c) => c && c.orderId !== createdOrder.orderId),
+          { orderId: createdOrder.orderId, claimToken: res.claimToken }
+        ].slice(-20);
+        saveToStorage(STORAGE_KEYS.GUEST_CLAIMS, nextClaims);
+      }
     } catch (err) {
       showToast(err.message || "Order submission failed");
       return;
@@ -1482,6 +1504,19 @@
       }
     } else if (window.BMFirebase && window.BMFirebase.getCurrentUid()) {
       try {
+        const pendingClaims = loadFromStorage(STORAGE_KEYS.GUEST_CLAIMS, []);
+        if (Array.isArray(pendingClaims) && pendingClaims.length) {
+          try {
+            const claimRes = await window.BMAPI.claimOrders(pendingClaims);
+            const claimedSet = new Set(claimRes.claimed || []);
+            const remaining = pendingClaims.filter((c) => c && !claimedSet.has(c.orderId));
+            if (remaining.length) {
+              saveToStorage(STORAGE_KEYS.GUEST_CLAIMS, remaining);
+            } else {
+              localStorage.removeItem(STORAGE_KEYS.GUEST_CLAIMS);
+            }
+          } catch {}
+        }
         const [ordersRes, profRes] = await Promise.all([
           window.BMAPI.getUserOrders(),
           window.BMAPI.getUserProfile()
@@ -1632,6 +1667,7 @@
     saveToStorage,
     savePrivateToStorage,
     sanitizeImageUrl,
+    getPhoneVariants,
     formatPKR,
     escapeHtml,
     showToast,

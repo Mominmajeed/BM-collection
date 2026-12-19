@@ -9,6 +9,7 @@ const vm = require("vm");
 const {
   ALLOWED_ORDER_STATUSES,
   sanitizeImageUrl,
+  sanitizeOrderForClient,
   slugId
 } = require("../config");
 const { COLLECTIONS, getDb, requireAdmin } = require("../firebaseAdmin");
@@ -45,7 +46,7 @@ router.get("/overview", async (req, res, next) => {
     ]);
 
     res.json({
-      orders: ordersSnap.docs.map((d) => d.data()),
+      orders: ordersSnap.docs.map((d) => sanitizeOrderForClient(d.data())),
       users: usersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       promoCodes: pricing.promoCodes,
       shipping: pricing.shipping

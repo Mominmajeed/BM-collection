@@ -66,6 +66,8 @@
     trackOrder: (orderId, phone) =>
       request(`/api/orders/track/${encodeURIComponent(orderId)}?phone=${encodeURIComponent(phone || "")}`),
     getUserOrders: () => request("/api/user/orders"),
+    claimOrders: (claims) =>
+      request("/api/user/claim-orders", { method: "POST", body: { claims } }),
     getUserProfile: () => request("/api/user/profile"),
     updateUserProfile: (payload) =>
       request("/api/user/profile", { method: "PUT", body: payload }),
