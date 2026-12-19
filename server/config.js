@@ -87,6 +87,17 @@ const DEFAULT_PRODUCT_INFO_SECTIONS = [
   }
 ];
 
+const DEFAULT_PAYMENT_ACCOUNTS = {
+  jazzcashTitle: "BM Collection",
+  jazzcashNumber: "",
+  easypaisaTitle: "BM Collection",
+  easypaisaNumber: "",
+  bankName: "",
+  bankAccountTitle: "BM Collection",
+  bankIban: "",
+  instructions: "Transfer the exact total amount and enter your Transaction ID (TID) or upload/send payment screenshot on WhatsApp (+92 313 4973336) after confirming."
+};
+
 function sanitizeImageUrl(url) {
   const clean = String(url || "").trim();
   if (
@@ -155,6 +166,7 @@ module.exports = {
   ALLOWED_ORDER_STATUSES,
   DEFAULT_HERO_SLIDES,
   DEFAULT_PRODUCT_INFO_SECTIONS,
+  DEFAULT_PAYMENT_ACCOUNTS,
   sanitizeImageUrl,
   sanitizeMediaUrl,
   slugId,

@@ -99,6 +99,8 @@
       request("/api/admin/announcement", { method: "DELETE" }),
     saveProductSections: (sections, reset = false) =>
       request("/api/admin/product-sections", { method: "PUT", body: { sections, reset } }),
+    savePaymentAccounts: (paymentAccounts) =>
+      request("/api/admin/payment-accounts", { method: "PUT", body: paymentAccounts }),
     savePromos: (promoCodes) =>
       request("/api/admin/promos", { method: "PUT", body: { promoCodes } }),
     saveShippingSettings: (shipping) =>

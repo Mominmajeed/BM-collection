@@ -60,6 +60,8 @@ function buildOrderEmailContent(order) {
     `City: ${order.city}`,
     `Address: ${order.address}`,
     `Payment: ${order.payment}`,
+    order.paymentTxnId ? `Transaction ID (TID): ${order.paymentTxnId}` : null,
+    order.paymentProofImage ? `Payment Screenshot: Uploaded (view in Admin Orders)` : null,
     order.notes ? `Notes: ${order.notes}` : null,
     "",
     "Items:",
@@ -102,6 +104,8 @@ function buildOrderEmailContent(order) {
         <strong>City:</strong> ${escapeHtml(order.city)}<br/>
         <strong>Address:</strong> ${escapeHtml(order.address)}<br/>
         <strong>Payment:</strong> ${escapeHtml(order.payment)}
+        ${order.paymentTxnId ? `<br/><strong>Transaction ID (TID):</strong> ${escapeHtml(order.paymentTxnId)}` : ""}
+        ${order.paymentProofImage ? `<br/><strong>Payment Screenshot:</strong> Uploaded (open Admin Orders to inspect)` : ""}
         ${order.notes ? `<br/><strong>Notes:</strong> ${escapeHtml(order.notes)}` : ""}</p>
 
         <table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:13px;">

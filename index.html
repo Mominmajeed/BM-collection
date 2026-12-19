@@ -13,7 +13,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261220g" />
+  <link rel="stylesheet" href="/styles.css?v=20261220h" />
 </head>
 
 <body>
@@ -871,6 +871,52 @@
                 </div>
               </div>
 
+              <div class="dash-card" style="margin-bottom:1.25rem;">
+                <h3>JazzCash, Easypaisa &amp; Bank / Raast Accounts (Prepaid Checkout)</h3>
+                <p class="muted-small">Add your real account numbers here. When a customer picks JazzCash / Easypaisa or Bank Transfer / Raast at checkout, these details appear automatically with Copy buttons.</p>
+                <form id="paymentAccountsForm" class="admin-form" style="margin-top:0.5rem;">
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="payJazzTitle">JazzCash Account Title</label>
+                      <input type="text" id="payJazzTitle" maxlength="80" placeholder="e.g. Momin Majeed / BM Collection" />
+                    </div>
+                    <div class="form-field">
+                      <label for="payJazzNumber">JazzCash Mobile Number</label>
+                      <input type="text" id="payJazzNumber" maxlength="40" placeholder="e.g. 0300-XXXXXXX" />
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="payEasyTitle">Easypaisa Account Title</label>
+                      <input type="text" id="payEasyTitle" maxlength="80" placeholder="e.g. Momin Majeed / BM Collection" />
+                    </div>
+                    <div class="form-field">
+                      <label for="payEasyNumber">Easypaisa Mobile Number</label>
+                      <input type="text" id="payEasyNumber" maxlength="40" placeholder="e.g. 0345-XXXXXXX" />
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="payBankName">Bank Name</label>
+                      <input type="text" id="payBankName" maxlength="80" placeholder="e.g. Meezan Bank / HBL" />
+                    </div>
+                    <div class="form-field">
+                      <label for="payBankTitle">Bank Account Title</label>
+                      <input type="text" id="payBankTitle" maxlength="80" placeholder="e.g. Momin Majeed" />
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label for="payBankIban">Bank Account # / Raast IBAN</label>
+                    <input type="text" id="payBankIban" maxlength="60" placeholder="e.g. PKXX MEZN 0000 XXXX XXXX XXXX" />
+                  </div>
+                  <div class="form-field">
+                    <label for="payInstructions">Checkout Transfer Instructions</label>
+                    <textarea id="payInstructions" rows="2" maxlength="400" placeholder="Instructions shown to customer during transfer..."></textarea>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm">Save Payment Accounts</button>
+                </form>
+              </div>
+
               <div class="brands-cats-manager">
                 <div class="dash-card">
                   <h3>Partner Brands</h3>
@@ -1091,6 +1137,25 @@
             <textarea id="custAddress" rows="2" required
               placeholder="House #, Street, Sector / Block, Landmark"></textarea>
           </div>
+          <div class="checkout-payment-box hidden" id="checkoutPaymentBox">
+            <div class="checkout-payment-head">
+              <strong>Advance Transfer Details</strong>
+              <span class="muted-small" id="checkoutPayAmountHint"></span>
+            </div>
+            <div class="checkout-payment-accounts" id="checkoutPaymentAccounts"></div>
+            <p class="checkout-payment-note" id="checkoutPaymentInstructions"></p>
+            <div class="form-row" style="margin-top:0.65rem;">
+              <div class="form-field">
+                <label for="custTxnId">Transaction ID / Ref # (TID) — Optional</label>
+                <input type="text" id="custTxnId" maxlength="60" placeholder="e.g. 8492019384 (or share on WhatsApp)" />
+              </div>
+              <div class="form-field">
+                <label for="custPaymentProofFile">Upload Screenshot (Optional)</label>
+                <input type="file" id="custPaymentProofFile" accept="image/*" />
+              </div>
+            </div>
+            <div class="checkout-proof-preview hidden" id="custProofPreview"></div>
+          </div>
           <div class="form-field">
             <label for="custNotes">Order Notes (Optional)</label>
             <input type="text" id="custNotes" placeholder="e.g. Call before delivery" />
@@ -1136,12 +1201,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script src="/data.js?v=20261220g"></script>
-  <script src="/firebase-config.js?v=20261220g"></script>
-  <script src="/firebase-service.js?v=20261220g"></script>
-  <script src="/api-client.js?v=20261220g"></script>
-  <script src="/app.js?v=20261220g"></script>
-  <script src="/dashboards.js?v=20261220g"></script>
+  <script src="/data.js?v=20261220h"></script>
+  <script src="/firebase-config.js?v=20261220h"></script>
+  <script src="/firebase-service.js?v=20261220h"></script>
+  <script src="/api-client.js?v=20261220h"></script>
+  <script src="/app.js?v=20261220h"></script>
+  <script src="/dashboards.js?v=20261220h"></script>
 </body>
 
 </html>

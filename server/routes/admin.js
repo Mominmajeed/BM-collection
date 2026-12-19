@@ -10,6 +10,7 @@ const {
   ALLOWED_ORDER_STATUSES,
   DEFAULT_HERO_SLIDES,
   DEFAULT_PRODUCT_INFO_SECTIONS,
+  DEFAULT_PAYMENT_ACCOUNTS,
   sanitizeImageUrl,
   sanitizeMediaUrl,
   sanitizeOrderForClient,
@@ -295,6 +296,31 @@ router.put("/product-sections", async (req, res, next) => {
       .set({ productInfoSections: sections, updatedAt: Date.now() }, { merge: true });
 
     res.json({ productInfoSections: sections });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put("/payment-accounts", async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const paymentAccounts = {
+      jazzcashTitle: String(b.jazzcashTitle || "").trim().slice(0, 80),
+      jazzcashNumber: String(b.jazzcashNumber || "").trim().slice(0, 40),
+      easypaisaTitle: String(b.easypaisaTitle || "").trim().slice(0, 80),
+      easypaisaNumber: String(b.easypaisaNumber || "").trim().slice(0, 40),
+      bankName: String(b.bankName || "").trim().slice(0, 80),
+      bankAccountTitle: String(b.bankAccountTitle || "").trim().slice(0, 80),
+      bankIban: String(b.bankIban || "").trim().slice(0, 60),
+      instructions: String(b.instructions || DEFAULT_PAYMENT_ACCOUNTS.instructions).trim().slice(0, 400)
+    };
+
+    await getDb()
+      .collection(COLLECTIONS.SETTINGS)
+      .doc("storefront")
+      .set({ paymentAccounts, updatedAt: Date.now() }, { merge: true });
+
+    res.json({ paymentAccounts });
   } catch (err) {
     next(err);
   }

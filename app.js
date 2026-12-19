@@ -17,7 +17,8 @@
     GUEST_CLAIMS: "bm_collection_guest_claims_v1",
     HERO_SLIDES: "bm_collection_hero_slides_v1",
     GRID_COLS: "bm_collection_grid_cols_v1",
-    PRODUCT_SECTIONS: "bm_collection_product_sections_v1"
+    PRODUCT_SECTIONS: "bm_collection_product_sections_v1",
+    PAYMENT_ACCOUNTS: "bm_collection_payment_accounts_v1"
   };
 
   const DEFAULT_HERO_SLIDES = [
@@ -90,6 +91,17 @@
       body: "Dispatched nationwide within 24–48 working hours via Cash on Delivery. Free shipping on orders above {{freeShipping}}. Easy 7-day exchange for unused articles with original brand tags intact."
     }
   ];
+
+  const DEFAULT_PAYMENT_ACCOUNTS = {
+    jazzcashTitle: "BM Collection",
+    jazzcashNumber: "",
+    easypaisaTitle: "BM Collection",
+    easypaisaNumber: "",
+    bankName: "",
+    bankAccountTitle: "BM Collection",
+    bankIban: "",
+    instructions: "Transfer the exact total amount and enter your Transaction ID (TID) below or send your payment screenshot on WhatsApp (+92 313 4973336) after confirming."
+  };
 
   const FREE_SHIPPING_THRESHOLD = 5000;
   const STANDARD_SHIPPING_FEE = 250;
@@ -200,6 +212,7 @@
     shippingSettings: loadFromStorage(STORAGE_KEYS.SHIPPING, DEFAULT_SHIPPING),
     heroSlides: loadFromStorage(STORAGE_KEYS.HERO_SLIDES, DEFAULT_HERO_SLIDES),
     productInfoSections: loadFromStorage(STORAGE_KEYS.PRODUCT_SECTIONS, DEFAULT_PRODUCT_INFO_SECTIONS),
+    paymentAccounts: loadFromStorage(STORAGE_KEYS.PAYMENT_ACCOUNTS, DEFAULT_PAYMENT_ACCOUNTS),
     gridCols: loadFromStorage(STORAGE_KEYS.GRID_COLS, null),
     promoCodes: [],
     cart: loadFromStorage(STORAGE_KEYS.CART, []),
@@ -312,6 +325,14 @@
     checkoutForm: document.getElementById("checkoutForm"),
     checkoutSummaryBox: document.getElementById("checkoutSummaryBox"),
     orderSuccessContainer: document.getElementById("orderSuccessContainer"),
+    custPayment: document.getElementById("custPayment"),
+    checkoutPaymentBox: document.getElementById("checkoutPaymentBox"),
+    checkoutPayAmountHint: document.getElementById("checkoutPayAmountHint"),
+    checkoutPaymentAccounts: document.getElementById("checkoutPaymentAccounts"),
+    checkoutPaymentInstructions: document.getElementById("checkoutPaymentInstructions"),
+    custTxnId: document.getElementById("custTxnId"),
+    custPaymentProofFile: document.getElementById("custPaymentProofFile"),
+    custProofPreview: document.getElementById("custProofPreview"),
 
     trackOrderModal: document.getElementById("trackOrderModal"),
     closeTrackOrderBtn: document.getElementById("closeTrackOrderBtn"),
@@ -1685,6 +1706,94 @@
   // ========================================================================
   // COD Checkout & Order Confirmation (Auto-fills from Logged-in User)
   // ========================================================================
+  let checkoutProofDataUrl = "";
+
+  function renderProofPreview() {
+    if (!el.custProofPreview) return;
+    if (!checkoutProofDataUrl) {
+      el.custProofPreview.classList.add("hidden");
+      el.custProofPreview.innerHTML = "";
+      return;
+    }
+    el.custProofPreview.classList.remove("hidden");
+    el.custProofPreview.innerHTML = `
+      <img src="${escapeHtml(checkoutProofDataUrl)}" alt="Payment screenshot preview" />
+      <span style="flex:1;">Screenshot ready to attach with order</span>
+      <button type="button" class="btn btn-outline btn-sm" id="clearProofPreviewBtn">Remove</button>
+    `;
+    const clr = document.getElementById("clearProofPreviewBtn");
+    if (clr) {
+      clr.addEventListener("click", () => {
+        checkoutProofDataUrl = "";
+        if (el.custPaymentProofFile) el.custPaymentProofFile.value = "";
+        renderProofPreview();
+      });
+    }
+  }
+
+  function renderCheckoutPaymentBox() {
+    if (!el.checkoutPaymentBox || !el.custPayment) return;
+    const method = el.custPayment.value;
+    if (method === "Cash on Delivery (COD)") {
+      el.checkoutPaymentBox.classList.add("hidden");
+      return;
+    }
+
+    el.checkoutPaymentBox.classList.remove("hidden");
+    const { total } = getCartTotals();
+    if (el.checkoutPayAmountHint) {
+      el.checkoutPayAmountHint.textContent = `Payable: ${formatPKR(total)}`;
+    }
+
+    const acc = state.paymentAccounts || DEFAULT_PAYMENT_ACCOUNTS;
+    const cards = [];
+
+    if (method === "JazzCash / Easypaisa") {
+      if (acc.jazzcashNumber) {
+        cards.push({
+          label: `JazzCash (${acc.jazzcashTitle || "BM Collection"})`,
+          value: acc.jazzcashNumber
+        });
+      }
+      if (acc.easypaisaNumber) {
+        cards.push({
+          label: `Easypaisa (${acc.easypaisaTitle || "BM Collection"})`,
+          value: acc.easypaisaNumber
+        });
+      }
+    } else if (method === "Bank Transfer / Raast") {
+      if (acc.bankIban) {
+        cards.push({
+          label: `${acc.bankName || "Bank / Raast"} (${acc.bankAccountTitle || "BM Collection"})`,
+          value: acc.bankIban
+        });
+      }
+    }
+
+    if (el.checkoutPaymentAccounts) {
+      el.checkoutPaymentAccounts.innerHTML = cards.length
+        ? cards
+            .map(
+              (c) => `
+              <div class="pay-account-card">
+                <div class="pay-account-meta">
+                  <strong>${escapeHtml(c.label)}</strong>
+                  <span>${escapeHtml(c.value)}</span>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" data-copy-pay="${escapeHtml(c.value)}">Copy</button>
+              </div>
+            `
+            )
+            .join("")
+        : `<div class="pay-account-card"><div class="pay-account-meta"><strong>Confirm Account via WhatsApp</strong><span>Please message +92 313 4973336 on WhatsApp for our ${escapeHtml(method)} number after confirming your order.</span></div></div>`;
+    }
+
+    if (el.checkoutPaymentInstructions) {
+      el.checkoutPaymentInstructions.textContent =
+        acc.instructions || DEFAULT_PAYMENT_ACCOUNTS.instructions;
+    }
+  }
+
   async function openCheckout(sync = true) {
     if (!state.cart.length) {
       showToast("Your shopping bag is empty");
@@ -1710,6 +1819,8 @@
       <div class="summary-line"><span>Nationwide Delivery</span><strong>${shipping === 0 ? "FREE" : formatPKR(shipping)}</strong></div>
       <div class="summary-line total" style="margin-top:0.4rem;"><span>Total Payable</span><strong>${formatPKR(total)}</strong></div>
     `;
+    renderCheckoutPaymentBox();
+    renderProofPreview();
     el.checkoutFormContainer.classList.remove("hidden");
     el.orderSuccessContainer.classList.add("hidden");
     openOverlay(el.checkoutModal, "checkout", sync);
@@ -1729,6 +1840,7 @@
     const payment = document.getElementById("custPayment").value;
     const address = document.getElementById("custAddress").value.trim();
     const notes = document.getElementById("custNotes").value.trim();
+    const paymentTxnId = el.custTxnId ? el.custTxnId.value.trim() : "";
 
     if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
       showToast("Backend server is required to place verified orders.");
@@ -1744,6 +1856,8 @@
         phone,
         city,
         payment,
+        paymentTxnId,
+        paymentProofImage: payment !== "Cash on Delivery (COD)" ? checkoutProofDataUrl : "",
         address,
         notes
       });
@@ -1763,6 +1877,7 @@
 
     const orderId = createdOrder.orderId;
     const total = createdOrder.total;
+    const isPrepaidOrder = createdOrder.payment !== "Cash on Delivery (COD)";
 
     if (!state.orders.some((o) => o.orderId === orderId)) {
       state.orders.unshift(createdOrder);
@@ -1771,14 +1886,19 @@
     const waSummary = createdOrder.items
       .map((i) => `- ${i.brand} | ${i.title} (${i.size}) x${i.qty} = ${formatPKR(i.price * i.qty)}`)
       .join("\n");
-    const waText = `Assalam-o-Alaikum BM Collection! New Order *${orderId}*\nName: ${createdOrder.customer}\nPhone: ${createdOrder.phone}\nCity: ${createdOrder.city}\nAddress: ${createdOrder.address}\nPayment: ${createdOrder.payment}\n\nItems:\n${waSummary}\n\nTotal: ${formatPKR(total)}`;
+    const tidLine = createdOrder.paymentTxnId ? `\nTransaction ID (TID): ${createdOrder.paymentTxnId}` : "";
+    const waText = `Assalam-o-Alaikum BM Collection! New Order *${orderId}*\nName: ${createdOrder.customer}\nPhone: ${createdOrder.phone}\nCity: ${createdOrder.city}\nAddress: ${createdOrder.address}\nPayment: ${createdOrder.payment}${tidLine}\n\nItems:\n${waSummary}\n\nTotal: ${formatPKR(total)}`;
 
     state.cart = [];
     state.promoApplied = false;
     state.promoCode = "";
     state.promoLabel = null;
     state.serverQuote = null;
+    checkoutProofDataUrl = "";
     if (el.promoCodeInput) el.promoCodeInput.value = "";
+    if (el.custTxnId) el.custTxnId.value = "";
+    if (el.custPaymentProofFile) el.custPaymentProofFile.value = "";
+    renderProofPreview();
     saveToStorage(STORAGE_KEYS.CART, state.cart);
     renderCart();
 
@@ -1790,9 +1910,11 @@
       <h2>Thank You, ${escapeHtml(createdOrder.customer)}!</h2>
       <p style="margin: 0.6rem 0 1.1rem; color: var(--ink-secondary);">
         Your order <strong>${escapeHtml(orderId)}</strong> for <strong>${formatPKR(total)}</strong> (${escapeHtml(createdOrder.payment)}) has been verified and saved for delivery to <strong>${escapeHtml(createdOrder.city)}</strong>.
+        ${createdOrder.paymentTxnId ? `<br/>TID recorded: <strong>${escapeHtml(createdOrder.paymentTxnId)}</strong>` : ""}
+        ${isPrepaidOrder && !createdOrder.paymentProofImage ? "<br/>Please share your payment screenshot on WhatsApp so we can verify and dispatch quickly." : ""}
       </p>
       <div style="display:flex; flex-direction:column; gap:0.65rem; max-width:340px; margin:0 auto;">
-        <a class="btn btn-whatsapp" target="_blank" rel="noopener" href="https://wa.me/${window.BM_DEFAULTS.whatsappNumber}?text=${encodeURIComponent(waText)}">Send Order Receipt on WhatsApp</a>
+        <a class="btn btn-whatsapp" target="_blank" rel="noopener" href="https://wa.me/${window.BM_DEFAULTS.whatsappNumber}?text=${encodeURIComponent(waText)}">${isPrepaidOrder ? "Send Payment Screenshot &amp; Receipt on WhatsApp" : "Send Order Receipt on WhatsApp"}</a>
         <button class="btn btn-primary" id="viewMyOrdersAfterBtn">View in My Dashboard</button>
         <button class="btn btn-outline" id="doneOrderBtn">Continue Shopping</button>
       </div>
@@ -2176,6 +2298,48 @@
     el.backdrop.addEventListener("click", () => closeAllOverlays());
     el.closeCheckoutBtn.addEventListener("click", () => closeAllOverlays());
     el.checkoutForm.addEventListener("submit", handlePlaceOrder);
+    if (el.custPayment) {
+      el.custPayment.addEventListener("change", renderCheckoutPaymentBox);
+    }
+    if (el.checkoutPaymentAccounts) {
+      el.checkoutPaymentAccounts.addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-copy-pay]");
+        if (!btn) return;
+        const val = btn.dataset.copyPay || "";
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(val);
+            showToast(`Copied: ${val}`);
+          } else {
+            showToast(val);
+          }
+        } catch {
+          showToast(val);
+        }
+      });
+    }
+    if (el.custPaymentProofFile) {
+      el.custPaymentProofFile.addEventListener("change", (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, 750 / img.width);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            checkoutProofDataUrl = canvas.toDataURL("image/jpeg", 0.72);
+            renderProofPreview();
+            showToast("Payment screenshot attached");
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
@@ -2271,6 +2435,10 @@
           if (Array.isArray(cat.productInfoSections)) {
             state.productInfoSections = cat.productInfoSections;
             saveToStorage(STORAGE_KEYS.PRODUCT_SECTIONS, cat.productInfoSections);
+          }
+          if (cat.paymentAccounts) {
+            state.paymentAccounts = cat.paymentAccounts;
+            saveToStorage(STORAGE_KEYS.PAYMENT_ACCOUNTS, cat.paymentAccounts);
           }
           renderBrands();
           renderCategories();

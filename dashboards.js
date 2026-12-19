@@ -129,7 +129,16 @@
     prodSecCancelBtn: document.getElementById("prodSecCancelBtn"),
     prodSecResetBtn: document.getElementById("prodSecResetBtn"),
     prodSecDeleteAllBtn: document.getElementById("prodSecDeleteAllBtn"),
-    adminGlobalProdSecList: document.getElementById("adminGlobalProdSecList")
+    adminGlobalProdSecList: document.getElementById("adminGlobalProdSecList"),
+    paymentAccountsForm: document.getElementById("paymentAccountsForm"),
+    payJazzTitle: document.getElementById("payJazzTitle"),
+    payJazzNumber: document.getElementById("payJazzNumber"),
+    payEasyTitle: document.getElementById("payEasyTitle"),
+    payEasyNumber: document.getElementById("payEasyNumber"),
+    payBankName: document.getElementById("payBankName"),
+    payBankTitle: document.getElementById("payBankTitle"),
+    payBankIban: document.getElementById("payBankIban"),
+    payInstructions: document.getElementById("payInstructions")
   };
 
   function getStatusClass(status) {
@@ -198,6 +207,7 @@
               <div style="font-size:0.82rem; color:var(--ink-secondary);">${S.escapeHtml(itemsText)}</div>
               <div style="font-size:0.76rem; color:var(--ink-muted); margin-top:0.2rem;">
                 ${S.escapeHtml(o.date)} • ${S.escapeHtml(o.payment)} • ${S.escapeHtml(o.city)}
+                ${o.paymentTxnId ? ` • <strong>TID:</strong> ${S.escapeHtml(o.paymentTxnId)}` : ""}
               </div>
             </div>
             <div style="text-align:right;">
@@ -470,6 +480,12 @@
         const priceBadge = check.valid
           ? `<span class="status-pill delivered">✓ Price Verified</span>`
           : `<span class="status-pill cancelled">⚠ ${check.expectedTotal !== null ? "Expected " + S.formatPKR(check.expectedTotal) : "Unknown Item"}</span>`;
+        const isPrepaid = o.payment && o.payment !== "Cash on Delivery (COD)";
+        const proofBadge = isPrepaid
+          ? o.paymentTxnId || o.paymentProofImage
+            ? `<span class="status-pill confirmed">${o.paymentTxnId ? "TID: " + S.escapeHtml(o.paymentTxnId) : "Proof Attached"}</span>`
+            : `<span class="status-pill pending">Awaiting Transfer Proof</span>`
+          : "";
         return `
           <div class="order-row">
             <div style="flex:1 1 200px; min-width:0; overflow-wrap:anywhere;">
@@ -477,6 +493,7 @@
                 <strong>${S.escapeHtml(o.orderId)} — ${S.escapeHtml(o.customer)}</strong>
                 <span class="status-pill ${cls}">${S.escapeHtml(o.status)}</span>
                 ${priceBadge}
+                ${proofBadge}
               </div>
               <div style="font-size:0.8rem; color:var(--ink-secondary); margin-top:0.2rem;">
                 ${S.escapeHtml(o.phone)} • ${S.escapeHtml(o.city)} • ${S.escapeHtml(o.address)}
@@ -487,6 +504,14 @@
               <div style="font-size:0.78rem; margin-top:0.25rem;">
                 <strong>${S.formatPKR(o.total)}</strong> • ${S.escapeHtml(o.payment)} • ${S.escapeHtml(o.date)}
               </div>
+              ${o.paymentProofImage
+                ? `<div style="margin-top:0.4rem;">
+                     <button type="button" class="btn btn-outline btn-sm" data-toggle-proof="${S.escapeHtml(o.orderId)}">View Payment Screenshot</button>
+                     <div class="admin-proof-box hidden" id="proof-${S.escapeHtml(o.orderId)}">
+                       <img src="${S.escapeHtml(o.paymentProofImage)}" alt="Payment screenshot for ${S.escapeHtml(o.orderId)}" />
+                     </div>
+                   </div>`
+                : ""}
             </div>
             <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
               <select class="select-input" data-order-status="${S.escapeHtml(o.orderId)}">
@@ -684,6 +709,17 @@
       const cfg = S.getShippingSettings();
       el.shippingThresholdInput.value = cfg.freeThreshold;
       el.shippingFeeInput.value = cfg.standardFee;
+    }
+    if (el.paymentAccountsForm) {
+      const acc = S.state.paymentAccounts || {};
+      if (el.payJazzTitle) el.payJazzTitle.value = acc.jazzcashTitle || "";
+      if (el.payJazzNumber) el.payJazzNumber.value = acc.jazzcashNumber || "";
+      if (el.payEasyTitle) el.payEasyTitle.value = acc.easypaisaTitle || "";
+      if (el.payEasyNumber) el.payEasyNumber.value = acc.easypaisaNumber || "";
+      if (el.payBankName) el.payBankName.value = acc.bankName || "";
+      if (el.payBankTitle) el.payBankTitle.value = acc.bankAccountTitle || "";
+      if (el.payBankIban) el.payBankIban.value = acc.bankIban || "";
+      if (el.payInstructions) el.payInstructions.value = acc.instructions || "";
     }
     if (!el.adminPromoList) return;
     const promos = Array.isArray(S.state.promoCodes) ? S.state.promoCodes : [];
@@ -1627,6 +1663,17 @@
       }
     });
     el.adminOrdersList.addEventListener("click", async (e) => {
+      const toggleProof = e.target.closest("[data-toggle-proof]");
+      if (toggleProof) {
+        const box = document.getElementById(`proof-${toggleProof.dataset.toggleProof}`);
+        if (box) {
+          box.classList.toggle("hidden");
+          toggleProof.textContent = box.classList.contains("hidden")
+            ? "View Payment Screenshot"
+            : "Hide Screenshot";
+        }
+        return;
+      }
       const del = e.target.closest("[data-order-del]");
       if (!del) return;
       const orderId = del.dataset.orderDel;
@@ -1936,6 +1983,34 @@
           S.showToast("Delivery settings saved!");
         } catch (err) {
           S.showToast(err.message || "Failed to save delivery settings");
+        }
+      });
+    }
+
+    if (el.paymentAccountsForm) {
+      el.paymentAccountsForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = {
+          jazzcashTitle: el.payJazzTitle.value.trim(),
+          jazzcashNumber: el.payJazzNumber.value.trim(),
+          easypaisaTitle: el.payEasyTitle.value.trim(),
+          easypaisaNumber: el.payEasyNumber.value.trim(),
+          bankName: el.payBankName.value.trim(),
+          bankAccountTitle: el.payBankTitle.value.trim(),
+          bankIban: el.payBankIban.value.trim(),
+          instructions: el.payInstructions.value.trim()
+        };
+        try {
+          if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+            S.showToast("Live backend server is required to save payment accounts.");
+            return;
+          }
+          const res = await window.BMAPI.savePaymentAccounts(payload);
+          S.state.paymentAccounts = res.paymentAccounts || payload;
+          S.saveToStorage(S.STORAGE_KEYS.PAYMENT_ACCOUNTS, S.state.paymentAccounts);
+          S.showToast("JazzCash / Easypaisa & Bank accounts saved!");
+        } catch (err) {
+          S.showToast(err.message || "Failed to save payment accounts");
         }
       });
     }

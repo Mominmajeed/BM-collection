@@ -10,6 +10,7 @@ const {
   ADMIN_EMAIL,
   DEFAULT_HERO_SLIDES,
   DEFAULT_PRODUCT_INFO_SECTIONS,
+  DEFAULT_PAYMENT_ACCOUNTS,
   normalizePhone,
   getPhoneVariants,
   sanitizeOrderForClient
@@ -92,6 +93,20 @@ router.get("/catalog", requireBackendReady, async (req, res, next) => {
       ? settingsData.productInfoSections
       : DEFAULT_PRODUCT_INFO_SECTIONS;
 
+    const rawPay = settingsData.paymentAccounts && typeof settingsData.paymentAccounts === "object"
+      ? settingsData.paymentAccounts
+      : {};
+    const paymentAccounts = {
+      jazzcashTitle: String(rawPay.jazzcashTitle ?? DEFAULT_PAYMENT_ACCOUNTS.jazzcashTitle).trim(),
+      jazzcashNumber: String(rawPay.jazzcashNumber || "").trim(),
+      easypaisaTitle: String(rawPay.easypaisaTitle ?? DEFAULT_PAYMENT_ACCOUNTS.easypaisaTitle).trim(),
+      easypaisaNumber: String(rawPay.easypaisaNumber || "").trim(),
+      bankName: String(rawPay.bankName || "").trim(),
+      bankAccountTitle: String(rawPay.bankAccountTitle ?? DEFAULT_PAYMENT_ACCOUNTS.bankAccountTitle).trim(),
+      bankIban: String(rawPay.bankIban || "").trim(),
+      instructions: String(rawPay.instructions || DEFAULT_PAYMENT_ACCOUNTS.instructions).trim()
+    };
+
     res.json({
       products: prodSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       brands: brandSnap.docs.map((d) => d.data()),
@@ -99,7 +114,8 @@ router.get("/catalog", requireBackendReady, async (req, res, next) => {
       announcement,
       shipping,
       heroSlides,
-      productInfoSections
+      productInfoSections,
+      paymentAccounts
     });
   } catch (err) {
     next(err);
@@ -125,7 +141,7 @@ router.post("/cart/quote", requireBackendReady, async (req, res, next) => {
 // Secure server-side order creation
 router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (req, res, next) => {
   try {
-    const { items, promoCode, customer, phone, city, payment, address, notes } = req.body || {};
+    const { items, promoCode, customer, phone, city, payment, address, notes, paymentTxnId, paymentProofImage } = req.body || {};
 
     const cleanCustomer = String(customer || "").trim();
     const cleanPhone = String(phone || "").trim();
@@ -169,6 +185,16 @@ router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (r
       orderId = "BM-" + Date.now().toString().slice(-6);
     }
 
+    const isPrepaid = cleanPayment !== "Cash on Delivery (COD)";
+    const cleanTxnId = isPrepaid ? String(paymentTxnId || "").trim().slice(0, 60) : "";
+    const rawProof = isPrepaid ? String(paymentProofImage || "").trim() : "";
+    const cleanProofImage =
+      rawProof && rawProof.startsWith("data:image/") && rawProof.length <= 450000 ? rawProof : null;
+
+    if (rawProof && !cleanProofImage) {
+      return res.status(400).json({ error: "Payment screenshot is too large or invalid. Please upload a smaller image or share via WhatsApp." });
+    }
+
     const now = Date.now();
     const claimToken = req.user ? null : crypto.randomBytes(16).toString("hex");
     const orderRecord = {
@@ -183,6 +209,11 @@ router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (r
       phoneDigits: normalizePhone(cleanPhone),
       city: cleanCity,
       payment: cleanPayment,
+      ...(cleanTxnId ? { paymentTxnId: cleanTxnId } : {}),
+      ...(cleanProofImage ? { paymentProofImage: cleanProofImage } : {}),
+      ...(isPrepaid
+        ? { paymentProofStatus: cleanTxnId || cleanProofImage ? "Proof Submitted" : "Awaiting Proof" }
+        : {}),
       address: cleanAddress,
       notes: cleanNotes,
       promoApplied: quote.promoApplied,
