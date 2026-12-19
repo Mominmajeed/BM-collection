@@ -13,7 +13,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261219e" />
+  <link rel="stylesheet" href="/styles.css?v=20261220" />
 </head>
 
 <body>
@@ -44,6 +44,10 @@
       </a>
 
       <nav class="main-nav" id="mainNav" aria-label="Main Categories">
+        <div class="mobile-nav-header">
+          <span>Menu</span>
+          <button type="button" class="mobile-nav-close" id="mobileNavCloseBtn" aria-label="Close menu">✕</button>
+        </div>
         <button class="nav-link active" data-cat="All">All</button>
         <button class="nav-link" data-cat="Stitched">Stitched</button>
         <button class="nav-link" data-cat="Unstitched">Unstitched</button>
@@ -129,6 +133,8 @@
       </div>
     </div>
   </header>
+
+  <div class="mobile-nav-backdrop hidden" id="mobileNavBackdrop"></div>
 
   <main id="top">
     <div id="storefrontView">
@@ -1030,12 +1036,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script src="/data.js?v=20261219f"></script>
-  <script src="/firebase-config.js?v=20261219f"></script>
-  <script src="/firebase-service.js?v=20261219f"></script>
-  <script src="/api-client.js?v=20261219f"></script>
-  <script src="/app.js?v=20261219f"></script>
-  <script src="/dashboards.js?v=20261219f"></script>
+  <script src="/data.js?v=20261220"></script>
+  <script src="/firebase-config.js?v=20261220"></script>
+  <script src="/firebase-service.js?v=20261220"></script>
+  <script src="/api-client.js?v=20261220"></script>
+  <script src="/app.js?v=20261220"></script>
+  <script src="/dashboards.js?v=20261220"></script>
 </body>
 
 </html>

@@ -148,6 +148,8 @@
 
     mainNav: document.getElementById("mainNav"),
     mobileMenuBtn: document.getElementById("mobileMenuBtn"),
+    mobileNavCloseBtn: document.getElementById("mobileNavCloseBtn"),
+    mobileNavBackdrop: document.getElementById("mobileNavBackdrop"),
     logoReset: document.getElementById("logoReset"),
     searchToggleBtn: document.getElementById("searchToggleBtn"),
     searchDrawer: document.getElementById("searchDrawer"),
@@ -496,9 +498,22 @@
   // ========================================================================
   // View Switching (Storefront <-> User Dashboard <-> Admin Dashboard)
   // ========================================================================
+  function closeMobileNav() {
+    if (el.mainNav) el.mainNav.classList.remove("open");
+    if (el.mobileNavBackdrop) el.mobileNavBackdrop.classList.add("hidden");
+    if (!state.activeOverlay) document.body.style.overflow = "";
+  }
+
+  function openMobileNav() {
+    closeAllOverlays(false);
+    if (el.mainNav) el.mainNav.classList.add("open");
+    if (el.mobileNavBackdrop) el.mobileNavBackdrop.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+  }
+
   function showView(viewName, { sync = true, tab = null, scroll = true } = {}) {
     state.activeView = viewName;
-    if (el.mainNav) el.mainNav.classList.remove("open");
+    closeMobileNav();
     closeAllOverlays(false);
 
     el.storefrontView.classList.toggle("hidden", viewName !== "storefront");
@@ -1258,7 +1273,7 @@
   }
 
   function openOverlay(target, overlayKey = null, sync = true) {
-    if (el.mainNav) el.mainNav.classList.remove("open");
+    closeMobileNav();
     closeAllOverlays(false);
     el.backdrop.classList.remove("hidden");
     target.classList.remove("hidden");
@@ -1273,12 +1288,23 @@
   function bindEvents() {
     el.mobileMenuBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      el.mainNav.classList.toggle("open");
+      if (el.mainNav.classList.contains("open")) {
+        closeMobileNav();
+      } else {
+        openMobileNav();
+      }
     });
 
+    if (el.mobileNavCloseBtn) {
+      el.mobileNavCloseBtn.addEventListener("click", closeMobileNav);
+    }
+    if (el.mobileNavBackdrop) {
+      el.mobileNavBackdrop.addEventListener("click", closeMobileNav);
+    }
+
     document.addEventListener("click", (e) => {
-      if (el.mainNav.classList.contains("open") && !e.target.closest("#siteHeader")) {
-        el.mainNav.classList.remove("open");
+      if (el.mainNav.classList.contains("open") && !e.target.closest("#mainNav") && !e.target.closest("#mobileMenuBtn")) {
+        closeMobileNav();
       }
     });
 
@@ -1315,7 +1341,7 @@
     el.mainNav.addEventListener("click", (e) => {
       const actionBtn = e.target.closest("[data-mobile-action]");
       if (actionBtn) {
-        el.mainNav.classList.remove("open");
+        closeMobileNav();
         const act = actionBtn.dataset.mobileAction;
         if (act === "track") {
           el.trackOrderResult.innerHTML = "";
@@ -1329,7 +1355,7 @@
       }
       const btn = e.target.closest(".nav-link");
       if (!btn || !btn.dataset.cat) return;
-      el.mainNav.classList.remove("open");
+      closeMobileNav();
       setCategoryFilter(btn.dataset.cat, true);
     });
 
@@ -1477,7 +1503,10 @@
     el.checkoutForm.addEventListener("submit", handlePlaceOrder);
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeAllOverlays();
+      if (e.key === "Escape") {
+        closeMobileNav();
+        closeAllOverlays();
+      }
     });
 
     window.addEventListener("popstate", () => {
