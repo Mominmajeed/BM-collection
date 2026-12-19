@@ -9,6 +9,7 @@ const {
   ALLOWED_PAYMENT_METHODS,
   ADMIN_EMAIL,
   DEFAULT_HERO_SLIDES,
+  DEFAULT_PRODUCT_INFO_SECTIONS,
   normalizePhone,
   getPhoneVariants,
   sanitizeOrderForClient
@@ -87,13 +88,18 @@ router.get("/catalog", requireBackendReady, async (req, res, next) => {
       ? heroSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
       : DEFAULT_HERO_SLIDES;
 
+    const productInfoSections = Array.isArray(settingsData.productInfoSections)
+      ? settingsData.productInfoSections
+      : DEFAULT_PRODUCT_INFO_SECTIONS;
+
     res.json({
       products: prodSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       brands: brandSnap.docs.map((d) => d.data()),
       categories: catSnap.docs.map((d) => d.data()),
       announcement,
       shipping,
-      heroSlides
+      heroSlides,
+      productInfoSections
     });
   } catch (err) {
     next(err);

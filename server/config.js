@@ -69,6 +69,24 @@ const DEFAULT_HERO_SLIDES = [
   }
 ];
 
+const DEFAULT_PRODUCT_INFO_SECTIONS = [
+  {
+    id: "sec-details",
+    title: "Details",
+    body: "{{description}}\n\nBrand: {{brand}} • Category: {{category}} • Code: {{id}}"
+  },
+  {
+    id: "sec-care",
+    title: "Care Instructions",
+    body: "Dry clean recommended for embroidered organza, silk, and festive wear. Wash delicate cotton/lawn articles separately in cold water using mild detergent; do not bleach or dry in direct sunlight."
+  },
+  {
+    id: "sec-delivery",
+    title: "Delivery & Exchange",
+    body: "Dispatched nationwide within 24–48 working hours via Cash on Delivery. Free shipping on orders above {{freeShipping}}. Easy 7-day exchange for unused articles with original brand tags intact."
+  }
+];
+
 function sanitizeImageUrl(url) {
   const clean = String(url || "").trim();
   if (
@@ -136,6 +154,7 @@ module.exports = {
   ALLOWED_PAYMENT_METHODS,
   ALLOWED_ORDER_STATUSES,
   DEFAULT_HERO_SLIDES,
+  DEFAULT_PRODUCT_INFO_SECTIONS,
   sanitizeImageUrl,
   sanitizeMediaUrl,
   slugId,

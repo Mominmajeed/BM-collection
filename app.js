@@ -16,7 +16,8 @@
     SHIPPING: "bm_collection_shipping_v1",
     GUEST_CLAIMS: "bm_collection_guest_claims_v1",
     HERO_SLIDES: "bm_collection_hero_slides_v1",
-    GRID_COLS: "bm_collection_grid_cols_v1"
+    GRID_COLS: "bm_collection_grid_cols_v1",
+    PRODUCT_SECTIONS: "bm_collection_product_sections_v1"
   };
 
   const DEFAULT_HERO_SLIDES = [
@@ -71,6 +72,24 @@
       "Use Code BM10 for 10% Off"
     ]
   };
+
+  const DEFAULT_PRODUCT_INFO_SECTIONS = [
+    {
+      id: "sec-details",
+      title: "Details",
+      body: "{{description}}\n\nBrand: {{brand}} • Category: {{category}} • Code: {{id}}"
+    },
+    {
+      id: "sec-care",
+      title: "Care Instructions",
+      body: "Dry clean recommended for embroidered organza, silk, and festive wear. Wash delicate cotton/lawn articles separately in cold water using mild detergent; do not bleach or dry in direct sunlight."
+    },
+    {
+      id: "sec-delivery",
+      title: "Delivery & Exchange",
+      body: "Dispatched nationwide within 24–48 working hours via Cash on Delivery. Free shipping on orders above {{freeShipping}}. Easy 7-day exchange for unused articles with original brand tags intact."
+    }
+  ];
 
   const FREE_SHIPPING_THRESHOLD = 5000;
   const STANDARD_SHIPPING_FEE = 250;
@@ -180,6 +199,7 @@
     announcement: loadFromStorage(STORAGE_KEYS.ANNOUNCEMENT, DEFAULT_ANNOUNCEMENT),
     shippingSettings: loadFromStorage(STORAGE_KEYS.SHIPPING, DEFAULT_SHIPPING),
     heroSlides: loadFromStorage(STORAGE_KEYS.HERO_SLIDES, DEFAULT_HERO_SLIDES),
+    productInfoSections: loadFromStorage(STORAGE_KEYS.PRODUCT_SECTIONS, DEFAULT_PRODUCT_INFO_SECTIONS),
     gridCols: loadFromStorage(STORAGE_KEYS.GRID_COLS, null),
     promoCodes: [],
     cart: loadFromStorage(STORAGE_KEYS.CART, []),
@@ -1235,6 +1255,35 @@
     return items;
   }
 
+  function resolveProductSections(p) {
+    const rawList = Array.isArray(p.infoSections)
+      ? p.infoSections
+      : Array.isArray(state.productInfoSections)
+        ? state.productInfoSections
+        : DEFAULT_PRODUCT_INFO_SECTIONS;
+
+    const shipThreshold = formatPKR(getShippingSettings().freeThreshold);
+    const desc = p.description || "Original branded fashion article curated by BM Collection.";
+
+    return rawList
+      .map((sec) => ({
+        id: sec?.id || "",
+        title: String(sec?.title || "").trim(),
+        body: String(sec?.body || "")
+          .replace(/\{\{description\}\}/g, desc)
+          .replace(/\{\{brand\}\}/g, p.brand || "")
+          .replace(/\{\{category\}\}/g, p.category || "")
+          .replace(/\{\{id\}\}/g, p.id || "")
+          .replace(/\{\{freeShipping\}\}/g, shipThreshold)
+          .trim()
+      }))
+      .filter((sec) => sec.title && sec.body);
+  }
+
+  function formatSectionBodyHtml(text) {
+    return escapeHtml(text).replace(/\n/g, "<br/>");
+  }
+
   function openQuickView(productId, sync = true) {
     const p = state.products.find((item) => item.id === productId);
     if (!p || !el.productDetailBody) return;
@@ -1247,13 +1296,25 @@
     const discountPct = isOnSale ? Math.round(((p.oldPrice - p.price) / p.oldPrice) * 100) : 0;
     const isSaved = state.wishlist.includes(p.id);
     const mediaList = getProductMediaList(p);
-    const shipThreshold = getShippingSettings().freeThreshold;
+    const infoSections = resolveProductSections(p);
 
     let activeMediaIdx = 0;
     let manualZoom = 1;
     let hoverZoomActive = false;
     let focusX = 50;
     let focusY = 50;
+    let touchScale = 1;
+    let panX = 0;
+    let panY = 0;
+    let pinchStartDist = 0;
+    let pinchStartScale = 1;
+    let panStartX = 0;
+    let panStartY = 0;
+    let panOriginX = 0;
+    let panOriginY = 0;
+    let lastTouchTs = 0;
+    let lastTapTs = 0;
+    const canHover = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
     el.productDetailBody.innerHTML = `
       <div class="pdp-topbar">
@@ -1291,16 +1352,6 @@
           <div class="pdp-stage-wrap">
             <div class="pdp-stage is-image" id="pdpStage"></div>
             <div class="pdp-stage-badge" id="pdpStageBadge">1 / ${mediaList.length}</div>
-            <div class="pdp-zoom-bar" id="pdpZoomBar">
-              <button type="button" id="pdpZoomOutBtn" aria-label="Zoom out">−</button>
-              <span class="pdp-zoom-label" id="pdpZoomLabel">100%</span>
-              <button type="button" id="pdpZoomInBtn" aria-label="Zoom in">+</button>
-              <button type="button" id="pdpZoomResetBtn" aria-label="Reset zoom">Reset</button>
-            </div>
-            <div class="pdp-zoom-hint" id="pdpZoomHint">
-              <span>Move cursor over image or tap + / − to zoom fabric details</span>
-              <span>${mediaList.length} ${mediaList.length === 1 ? "view" : "angles & media"}</span>
-            </div>
           </div>
         </div>
 
@@ -1345,53 +1396,69 @@
             </button>
           </div>
 
-          <div class="pdp-accordions">
-            <details class="pdp-accordion" open>
-              <summary>Details</summary>
-              <div class="pdp-accordion-body">
-                <p>${escapeHtml(p.description || "Original branded fashion article curated by BM Collection.")}</p>
-                <p style="margin-top:0.5rem;"><strong>Brand:</strong> ${escapeHtml(p.brand)} &nbsp;•&nbsp; <strong>Category:</strong> ${escapeHtml(p.category)} &nbsp;•&nbsp; <strong>Code:</strong> ${escapeHtml(p.id)}</p>
-              </div>
-            </details>
-            <details class="pdp-accordion">
-              <summary>Care Instructions</summary>
-              <div class="pdp-accordion-body">
-                Dry clean recommended for embroidered organza, silk, and festive wear. Wash delicate cotton/lawn articles separately in cold water using mild detergent; do not bleach or dry in direct sunlight.
-              </div>
-            </details>
-            <details class="pdp-accordion">
-              <summary>Delivery &amp; Exchange</summary>
-              <div class="pdp-accordion-body">
-                Dispatched nationwide within 24–48 working hours via Cash on Delivery. Free shipping on orders above ${formatPKR(shipThreshold)}. Easy 7-day exchange for unused articles with original brand tags intact.
-              </div>
-            </details>
-          </div>
+          ${infoSections.length
+            ? `<div class="pdp-accordions">
+                ${infoSections
+                  .map(
+                    (sec, idx) => `
+                    <details class="pdp-accordion" ${idx === 0 ? "open" : ""}>
+                      <summary>${escapeHtml(sec.title)}</summary>
+                      <div class="pdp-accordion-body">${formatSectionBodyHtml(sec.body)}</div>
+                    </details>
+                  `
+                  )
+                  .join("")}
+              </div>`
+            : ""}
         </div>
       </div>
     `;
 
     const stage = document.getElementById("pdpStage");
     const stageBadge = document.getElementById("pdpStageBadge");
-    const zoomBar = document.getElementById("pdpZoomBar");
-    const zoomLabel = document.getElementById("pdpZoomLabel");
     const thumbsWrap = document.getElementById("pdpThumbs");
+
+    function clampPan() {
+      const rect = stage.getBoundingClientRect();
+      const maxX = Math.max(0, ((touchScale - 1) * rect.width) / 2);
+      const maxY = Math.max(0, ((touchScale - 1) * rect.height) / 2);
+      panX = Math.max(-maxX, Math.min(maxX, panX));
+      panY = Math.max(-maxY, Math.min(maxY, panY));
+    }
 
     function updateStageTransform() {
       const img = stage.querySelector("img");
       if (!img) return;
+      if (touchScale > 1) {
+        clampPan();
+        img.style.transformOrigin = "50% 50%";
+        img.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${touchScale})`;
+        stage.style.touchAction = "none";
+        stage.classList.add("is-zoomed");
+        return;
+      }
+      stage.style.touchAction = "pan-y";
       const scale = manualZoom > 1 ? manualZoom : hoverZoomActive ? 2.15 : 1;
       img.style.transformOrigin = `${focusX}% ${focusY}%`;
       img.style.transform = `scale(${scale})`;
       stage.classList.toggle("is-zoomed", scale > 1);
-      if (zoomLabel) zoomLabel.textContent = `${Math.round(scale * 100)}%`;
     }
 
-    function renderStage() {
-      const item = mediaList[activeMediaIdx] || mediaList[0];
+    function resetZoomState() {
       manualZoom = 1;
       hoverZoomActive = false;
       focusX = 50;
       focusY = 50;
+      touchScale = 1;
+      panX = 0;
+      panY = 0;
+      pinchStartDist = 0;
+      stage.classList.remove("is-pinching");
+    }
+
+    function renderStage() {
+      const item = mediaList[activeMediaIdx] || mediaList[0];
+      resetZoomState();
 
       if (stageBadge) {
         stageBadge.textContent = item.type === "video" ? "Product Video" : `${activeMediaIdx + 1} / ${mediaList.length}`;
@@ -1399,14 +1466,13 @@
 
       if (item.type === "video") {
         stage.classList.remove("is-image", "is-zoomed");
-        if (zoomBar) zoomBar.classList.add("hidden");
+        stage.style.touchAction = "auto";
         const yt = getYouTubeEmbedUrl(item.url, true);
         stage.innerHTML = yt
           ? `<iframe src="${escapeHtml(yt)}" title="${escapeHtml(p.title)} Video" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`
           : `<video src="${escapeHtml(item.url)}" controls autoplay muted loop playsinline></video>`;
       } else {
         stage.classList.add("is-image");
-        if (zoomBar) zoomBar.classList.remove("hidden");
         stage.innerHTML = `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(p.title)}" draggable="false" />`;
         updateStageTransform();
       }
@@ -1428,21 +1494,20 @@
     function updateFocusFromPointer(e) {
       const rect = stage.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-      focusX = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
-      focusY = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100));
+      focusX = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+      focusY = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
     }
 
+    // Desktop mouse hover & click zoom
     stage.addEventListener("mouseenter", (e) => {
-      if (!stage.classList.contains("is-image")) return;
+      if (!canHover || Date.now() - lastTouchTs < 700 || !stage.classList.contains("is-image")) return;
       hoverZoomActive = true;
       updateFocusFromPointer(e);
       updateStageTransform();
     });
 
     stage.addEventListener("mousemove", (e) => {
-      if (!stage.classList.contains("is-image")) return;
+      if (!canHover || Date.now() - lastTouchTs < 700 || !stage.classList.contains("is-image")) return;
       if (hoverZoomActive || manualZoom > 1) {
         updateFocusFromPointer(e);
         updateStageTransform();
@@ -1450,7 +1515,7 @@
     });
 
     stage.addEventListener("mouseleave", () => {
-      if (!stage.classList.contains("is-image")) return;
+      if (!canHover || !stage.classList.contains("is-image")) return;
       hoverZoomActive = false;
       if (manualZoom <= 1) {
         focusX = 50;
@@ -1460,28 +1525,110 @@
     });
 
     stage.addEventListener("click", (e) => {
-      if (!stage.classList.contains("is-image")) return;
+      if (Date.now() - lastTouchTs < 700 || !stage.classList.contains("is-image")) return;
       updateFocusFromPointer(e);
       manualZoom = manualZoom > 1 ? 1 : 2.2;
       updateStageTransform();
     });
 
-    document.getElementById("pdpZoomInBtn").addEventListener("click", () => {
-      manualZoom = Math.min(3.5, Number((manualZoom + 0.5).toFixed(2)));
-      updateStageTransform();
-    });
-    document.getElementById("pdpZoomOutBtn").addEventListener("click", () => {
-      manualZoom = Math.max(1, Number((manualZoom - 0.5).toFixed(2)));
-      hoverZoomActive = false;
-      updateStageTransform();
-    });
-    document.getElementById("pdpZoomResetBtn").addEventListener("click", () => {
-      manualZoom = 1;
-      hoverZoomActive = false;
-      focusX = 50;
-      focusY = 50;
-      updateStageTransform();
-    });
+    // Mobile two-finger pinch-to-zoom, 1-finger pan while zoomed, and double-tap zoom
+    function getTouchDist(t1, t2) {
+      return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+    }
+
+    stage.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!stage.classList.contains("is-image")) return;
+        lastTouchTs = Date.now();
+        hoverZoomActive = false;
+        manualZoom = 1;
+
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          stage.classList.add("is-pinching");
+          pinchStartDist = getTouchDist(e.touches[0], e.touches[1]);
+          pinchStartScale = touchScale;
+        } else if (e.touches.length === 1) {
+          if (touchScale > 1) {
+            stage.classList.add("is-pinching");
+            panStartX = e.touches[0].clientX;
+            panStartY = e.touches[0].clientY;
+            panOriginX = panX;
+            panOriginY = panY;
+          }
+          const now = Date.now();
+          if (now - lastTapTs < 280) {
+            e.preventDefault();
+            if (touchScale > 1) {
+              touchScale = 1;
+              panX = 0;
+              panY = 0;
+            } else {
+              const rect = stage.getBoundingClientRect();
+              const dx = rect.width / 2 - (e.touches[0].clientX - rect.left);
+              const dy = rect.height / 2 - (e.touches[0].clientY - rect.top);
+              touchScale = 2.25;
+              panX = dx;
+              panY = dy;
+            }
+            stage.classList.remove("is-pinching");
+            updateStageTransform();
+            lastTapTs = 0;
+          } else {
+            lastTapTs = now;
+          }
+        }
+      },
+      { passive: false }
+    );
+
+    stage.addEventListener(
+      "touchmove",
+      (e) => {
+        if (!stage.classList.contains("is-image")) return;
+        lastTouchTs = Date.now();
+
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          const dist = getTouchDist(e.touches[0], e.touches[1]);
+          touchScale = Math.max(1, Math.min(4, pinchStartScale * (dist / pinchStartDist)));
+          updateStageTransform();
+        } else if (e.touches.length === 1 && touchScale > 1) {
+          e.preventDefault();
+          panX = panOriginX + (e.touches[0].clientX - panStartX);
+          panY = panOriginY + (e.touches[0].clientY - panStartY);
+          updateStageTransform();
+        }
+      },
+      { passive: false }
+    );
+
+    stage.addEventListener(
+      "touchend",
+      (e) => {
+        if (!stage.classList.contains("is-image")) return;
+        lastTouchTs = Date.now();
+        if (e.touches.length < 2) {
+          pinchStartDist = 0;
+        }
+        if (e.touches.length === 0) {
+          stage.classList.remove("is-pinching");
+          if (touchScale <= 1.05) {
+            touchScale = 1;
+            panX = 0;
+            panY = 0;
+          }
+          updateStageTransform();
+        } else if (e.touches.length === 1 && touchScale > 1) {
+          panStartX = e.touches[0].clientX;
+          panStartY = e.touches[0].clientY;
+          panOriginX = panX;
+          panOriginY = panY;
+        }
+      },
+      { passive: true }
+    );
 
     document.getElementById("pdpBackBtn").addEventListener("click", () => {
       showView("storefront");
@@ -2121,6 +2268,10 @@
             saveToStorage(STORAGE_KEYS.HERO_SLIDES, cat.heroSlides);
             renderHeroCarousel();
           }
+          if (Array.isArray(cat.productInfoSections)) {
+            state.productInfoSections = cat.productInfoSections;
+            saveToStorage(STORAGE_KEYS.PRODUCT_SECTIONS, cat.productInfoSections);
+          }
           renderBrands();
           renderCategories();
           renderCatalog();
@@ -2226,6 +2377,7 @@
     STORAGE_KEYS,
     DEFAULT_ANNOUNCEMENT,
     DEFAULT_HERO_SLIDES,
+    DEFAULT_PRODUCT_INFO_SECTIONS,
     FREE_SHIPPING_THRESHOLD,
     STANDARD_SHIPPING_FEE,
     getShippingSettings,
@@ -2251,6 +2403,11 @@
     renderCategories,
     renderCatalog,
     renderWishlist,
+    refreshActiveProductView: () => {
+      if (state.activeView === "product" && state.quickViewProductId) {
+        openQuickView(state.quickViewProductId, false);
+      }
+    },
     addToCart,
     toggleWishlist
   };

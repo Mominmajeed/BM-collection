@@ -97,6 +97,8 @@
       request("/api/admin/announcement", { method: "PUT", body: payload }),
     deleteAnnouncement: () =>
       request("/api/admin/announcement", { method: "DELETE" }),
+    saveProductSections: (sections, reset = false) =>
+      request("/api/admin/product-sections", { method: "PUT", body: { sections, reset } }),
     savePromos: (promoCodes) =>
       request("/api/admin/promos", { method: "PUT", body: { promoCodes } }),
     saveShippingSettings: (shipping) =>

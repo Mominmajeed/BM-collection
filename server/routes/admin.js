@@ -9,6 +9,7 @@ const vm = require("vm");
 const {
   ALLOWED_ORDER_STATUSES,
   DEFAULT_HERO_SLIDES,
+  DEFAULT_PRODUCT_INFO_SECTIONS,
   sanitizeImageUrl,
   sanitizeMediaUrl,
   sanitizeOrderForClient,
@@ -95,6 +96,16 @@ function parseProductPayload(body, existingId) {
   });
   const gallery = [...gallerySet].slice(0, 6);
   const videoUrl = body.videoUrl ? sanitizeMediaUrl(body.videoUrl, "video") : null;
+  const infoSections = Array.isArray(body.infoSections)
+    ? body.infoSections
+        .slice(0, 8)
+        .map((sec, idx) => ({
+          id: String(sec?.id || `sec-${idx + 1}`).trim().slice(0, 40) || `sec-${idx + 1}`,
+          title: String(sec?.title || "").trim().slice(0, 80),
+          body: String(sec?.body || "").trim().slice(0, 1200)
+        }))
+        .filter((sec) => sec.title && sec.body)
+    : null;
 
   const product = {
     id: existingId || "bm-" + Date.now(),
@@ -109,6 +120,7 @@ function parseProductPayload(body, existingId) {
     image: primaryImage,
     gallery,
     videoUrl: videoUrl || null,
+    infoSections,
     description
   };
 
@@ -257,6 +269,32 @@ router.delete("/announcement", async (req, res, next) => {
       .set({ announcement, updatedAt: Date.now() }, { merge: true });
 
     res.json({ announcement });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put("/product-sections", async (req, res, next) => {
+  try {
+    const resetToDefault = Boolean(req.body?.reset);
+    const rawList = Array.isArray(req.body?.sections) ? req.body.sections : [];
+    const sections = resetToDefault
+      ? DEFAULT_PRODUCT_INFO_SECTIONS
+      : rawList
+          .slice(0, 8)
+          .map((sec, idx) => ({
+            id: String(sec?.id || `sec-${Date.now()}-${idx}`).trim().slice(0, 40) || `sec-${idx + 1}`,
+            title: String(sec?.title || "").trim().slice(0, 80),
+            body: String(sec?.body || "").trim().slice(0, 1200)
+          }))
+          .filter((sec) => sec.title && sec.body);
+
+    await getDb()
+      .collection(COLLECTIONS.SETTINGS)
+      .doc("storefront")
+      .set({ productInfoSections: sections, updatedAt: Date.now() }, { merge: true });
+
+    res.json({ productInfoSections: sections });
   } catch (err) {
     next(err);
   }

@@ -116,7 +116,20 @@
     heroSlideSubmitBtn: document.getElementById("heroSlideSubmitBtn"),
     heroSlideCancelBtn: document.getElementById("heroSlideCancelBtn"),
     heroResetSlidesBtn: document.getElementById("heroResetSlidesBtn"),
-    adminHeroSlidesList: document.getElementById("adminHeroSlidesList")
+    adminHeroSlidesList: document.getElementById("adminHeroSlidesList"),
+    prodCustomizeSectionsBtn: document.getElementById("prodCustomizeSectionsBtn"),
+    prodAddSectionBtn: document.getElementById("prodAddSectionBtn"),
+    prodResetSectionsBtn: document.getElementById("prodResetSectionsBtn"),
+    adminProdSectionsList: document.getElementById("adminProdSectionsList"),
+    prodSecForm: document.getElementById("prodSecForm"),
+    editingProdSecId: document.getElementById("editingProdSecId"),
+    prodSecTitleInput: document.getElementById("prodSecTitleInput"),
+    prodSecBodyInput: document.getElementById("prodSecBodyInput"),
+    prodSecSubmitBtn: document.getElementById("prodSecSubmitBtn"),
+    prodSecCancelBtn: document.getElementById("prodSecCancelBtn"),
+    prodSecResetBtn: document.getElementById("prodSecResetBtn"),
+    prodSecDeleteAllBtn: document.getElementById("prodSecDeleteAllBtn"),
+    adminGlobalProdSecList: document.getElementById("adminGlobalProdSecList")
   };
 
   function getStatusClass(status) {
@@ -589,6 +602,7 @@
       .join("");
 
     renderAdminAnnouncementList();
+    renderAdminGlobalProdSections();
     renderAdminPromoAndShipping();
     renderAdminHeroSlides();
   }
@@ -765,7 +779,96 @@
     }
   }
 
+  function resetGlobalProdSecForm() {
+    if (!el.editingProdSecId) return;
+    el.editingProdSecId.value = "";
+    el.prodSecTitleInput.value = "";
+    el.prodSecBodyInput.value = "";
+    el.prodSecSubmitBtn.textContent = "Add Tab";
+    el.prodSecCancelBtn.classList.add("hidden");
+  }
+
+  function renderAdminGlobalProdSections() {
+    if (!el.adminGlobalProdSecList) return;
+    const list = Array.isArray(S.state.productInfoSections) ? S.state.productInfoSections : [];
+    if (!list.length) {
+      el.adminGlobalProdSecList.innerHTML =
+        '<p class="muted-small" style="margin:0;">All product detail tabs are deleted/hidden. Add a tab above or click "Restore Defaults".</p>';
+      return;
+    }
+    el.adminGlobalProdSecList.innerHTML = list
+      .map(
+        (sec, idx) => `
+          <div class="announcement-admin-row">
+            <div class="announcement-admin-text">
+              <strong>${S.escapeHtml(sec.title)}</strong><br/>
+              <small style="color:var(--ink-secondary);">${S.escapeHtml(sec.body)}</small>
+            </div>
+            <div class="inv-actions">
+              <button type="button" class="btn btn-outline btn-sm" data-edit-gsec="${idx}">Edit</button>
+              <button type="button" class="btn btn-outline btn-sm" data-del-gsec="${idx}">Delete</button>
+            </div>
+          </div>
+        `
+      )
+      .join("");
+  }
+
+  async function persistGlobalProdSections(nextList, reset, toastMsg) {
+    try {
+      let saved = nextList;
+      if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+        const res = await window.BMAPI.saveProductSections(nextList, reset);
+        if (res && Array.isArray(res.productInfoSections)) saved = res.productInfoSections;
+      }
+      S.state.productInfoSections = saved;
+      S.saveToStorage(S.STORAGE_KEYS.PRODUCT_SECTIONS, saved);
+      renderAdminGlobalProdSections();
+      if (S.refreshActiveProductView) S.refreshActiveProductView();
+      S.showToast(toastMsg);
+    } catch (err) {
+      S.showToast(err.message || "Failed to update product page tabs");
+    }
+  }
+
   let adminProductGallery = [];
+  let adminProductSections = null;
+
+  function renderAdminProdSectionsEditor() {
+    if (!el.adminProdSectionsList) return;
+    if (adminProductSections === null) {
+      if (el.prodCustomizeSectionsBtn) el.prodCustomizeSectionsBtn.classList.remove("hidden");
+      if (el.prodAddSectionBtn) el.prodAddSectionBtn.classList.add("hidden");
+      if (el.prodResetSectionsBtn) el.prodResetSectionsBtn.classList.add("hidden");
+      el.adminProdSectionsList.innerHTML =
+        '<p class="muted-small" style="margin:0;">Using Storewide Defaults (Details, Care Instructions, Delivery &amp; Exchange). Click "Customize for This Product" to edit or delete them for this item.</p>';
+      return;
+    }
+
+    if (el.prodCustomizeSectionsBtn) el.prodCustomizeSectionsBtn.classList.add("hidden");
+    if (el.prodAddSectionBtn) el.prodAddSectionBtn.classList.remove("hidden");
+    if (el.prodResetSectionsBtn) el.prodResetSectionsBtn.classList.remove("hidden");
+
+    if (!adminProductSections.length) {
+      el.adminProdSectionsList.innerHTML =
+        '<p class="muted-small" style="margin:0;">No accordion tabs will show on this product. Click "+ Add Tab" or "Use Store Defaults".</p>';
+      return;
+    }
+
+    el.adminProdSectionsList.innerHTML = adminProductSections
+      .map(
+        (sec, idx) => `
+          <div class="admin-sec-item" data-psec-idx="${idx}">
+            <div class="admin-sec-item-top">
+              <input type="text" data-psec-title="${idx}" value="${S.escapeHtml(sec.title)}" maxlength="80" placeholder="Heading (e.g. Care Instructions)" />
+              <button type="button" class="btn btn-outline btn-sm" data-psec-del="${idx}">Delete</button>
+            </div>
+            <textarea rows="2" data-psec-body="${idx}" maxlength="1200" placeholder="Tab description text...">${S.escapeHtml(sec.body)}</textarea>
+          </div>
+        `
+      )
+      .join("");
+  }
 
   function renderAdminProdGallery() {
     if (!el.adminProdGalleryList) return;
@@ -795,9 +898,11 @@
     el.prodImageUrl.value = "assets/images/stitched-emerald.jpg";
     el.prodSizes.value = "S, M, L, XL";
     adminProductGallery = [];
+    adminProductSections = null;
     if (el.prodVideoUrl) el.prodVideoUrl.value = "";
     if (el.prodVideoFile) el.prodVideoFile.value = "";
     renderAdminProdGallery();
+    renderAdminProdSectionsEditor();
     el.adminFormHeading.textContent = "+ Add New Product";
     el.adminSubmitBtn.textContent = "Publish Product to Store";
     el.adminCancelEditBtn.classList.add("hidden");
@@ -820,8 +925,12 @@
       ? p.gallery.filter((url) => url && url !== p.image).slice(0, 5)
       : [];
     if (el.prodVideoUrl) el.prodVideoUrl.value = p.videoUrl || "";
+    adminProductSections = Array.isArray(p.infoSections)
+      ? p.infoSections.map((s) => ({ id: s.id || "", title: s.title || "", body: s.body || "" }))
+      : null;
     renderAdminProdGallery();
     el.prodDesc.value = p.description || "";
+    renderAdminProdSectionsEditor();
     el.adminFormHeading.textContent = `Editing: ${p.title}`;
     el.adminSubmitBtn.textContent = "Save Product Changes";
     el.adminCancelEditBtn.classList.remove("hidden");
@@ -851,6 +960,15 @@
       image: primaryImg,
       gallery: mergedGallery,
       videoUrl: el.prodVideoUrl ? el.prodVideoUrl.value.trim() : "",
+      infoSections: Array.isArray(adminProductSections)
+        ? adminProductSections
+            .map((sec, idx) => ({
+              id: sec.id || `sec-${idx + 1}`,
+              title: String(sec.title || "").trim(),
+              body: String(sec.body || "").trim()
+            }))
+            .filter((sec) => sec.title && sec.body)
+        : null,
       description: el.prodDesc.value.trim()
     };
 
@@ -890,6 +1008,7 @@
     resetAdminProductForm();
     S.renderCatalog();
     renderAdminDashboard();
+    if (S.refreshActiveProductView) S.refreshActiveProductView();
     S.showToast(editingId ? `Updated "${payload.title}"!` : `Published "${payload.title}" to BM Collection!`);
   }
 
@@ -1170,6 +1289,134 @@
         el.prodVideoUrl.value = "";
         if (el.prodVideoFile) el.prodVideoFile.value = "";
         S.showToast("Product video cleared");
+      });
+    }
+
+    // Per-Product Editable / Deletable Accordions
+    if (el.adminProdSectionsList) {
+      renderAdminProdSectionsEditor();
+
+      el.prodCustomizeSectionsBtn?.addEventListener("click", () => {
+        const base = Array.isArray(S.state.productInfoSections) && S.state.productInfoSections.length
+          ? S.state.productInfoSections
+          : S.DEFAULT_PRODUCT_INFO_SECTIONS || [];
+        const shipTxt = S.formatPKR(S.getShippingSettings().freeThreshold);
+        const descTxt = el.prodDesc.value.trim() || "Original branded fashion article curated by BM Collection.";
+        adminProductSections = base.map((sec, idx) => ({
+          id: sec.id || `sec-${idx + 1}`,
+          title: sec.title || "",
+          body: String(sec.body || "")
+            .replace(/\{\{description\}\}/g, descTxt)
+            .replace(/\{\{brand\}\}/g, el.prodBrand.value || "")
+            .replace(/\{\{category\}\}/g, el.prodCategory.value || "")
+            .replace(/\{\{id\}\}/g, el.editingProductId.value || "New Article")
+            .replace(/\{\{freeShipping\}\}/g, shipTxt)
+        }));
+        renderAdminProdSectionsEditor();
+      });
+
+      el.prodAddSectionBtn?.addEventListener("click", () => {
+        if (!Array.isArray(adminProductSections)) adminProductSections = [];
+        if (adminProductSections.length >= 8) {
+          S.showToast("Maximum 8 accordion tabs per product");
+          return;
+        }
+        adminProductSections.push({
+          id: `sec-${Date.now()}`,
+          title: "Custom Section",
+          body: ""
+        });
+        renderAdminProdSectionsEditor();
+      });
+
+      el.prodResetSectionsBtn?.addEventListener("click", () => {
+        adminProductSections = null;
+        renderAdminProdSectionsEditor();
+        S.showToast("Switched back to Storewide Default Tabs");
+      });
+
+      el.adminProdSectionsList.addEventListener("input", (e) => {
+        if (!Array.isArray(adminProductSections)) return;
+        const tIdx = e.target.dataset.psecTitle;
+        const bIdx = e.target.dataset.psecBody;
+        if (tIdx !== undefined && adminProductSections[Number(tIdx)]) {
+          adminProductSections[Number(tIdx)].title = e.target.value;
+        }
+        if (bIdx !== undefined && adminProductSections[Number(bIdx)]) {
+          adminProductSections[Number(bIdx)].body = e.target.value;
+        }
+      });
+
+      el.adminProdSectionsList.addEventListener("click", (e) => {
+        const delBtn = e.target.closest("[data-psec-del]");
+        if (!delBtn || !Array.isArray(adminProductSections)) return;
+        adminProductSections.splice(Number(delBtn.dataset.psecDel), 1);
+        renderAdminProdSectionsEditor();
+      });
+    }
+
+    // Storewide Global Product Tabs CRUD
+    if (el.prodSecForm) {
+      el.prodSecForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const title = el.prodSecTitleInput.value.trim();
+        const body = el.prodSecBodyInput.value.trim();
+        if (!title || !body) return;
+        const current = Array.isArray(S.state.productInfoSections) ? [...S.state.productInfoSections] : [];
+        const editIdxStr = el.editingProdSecId.value;
+        if (editIdxStr !== "") {
+          const idx = Number(editIdxStr);
+          if (current[idx]) {
+            current[idx] = { ...current[idx], title, body };
+          }
+          resetGlobalProdSecForm();
+          await persistGlobalProdSections(current, false, `Updated "${title}" tab`);
+        } else {
+          if (current.length >= 8) {
+            S.showToast("Maximum 8 product detail tabs allowed");
+            return;
+          }
+          current.push({ id: `sec-${Date.now()}`, title, body });
+          resetGlobalProdSecForm();
+          await persistGlobalProdSections(current, false, `Added "${title}" tab`);
+        }
+      });
+
+      el.prodSecCancelBtn.addEventListener("click", resetGlobalProdSecForm);
+
+      el.prodSecResetBtn.addEventListener("click", async () => {
+        resetGlobalProdSecForm();
+        await persistGlobalProdSections(S.DEFAULT_PRODUCT_INFO_SECTIONS || [], true, "Default tabs restored!");
+      });
+
+      el.prodSecDeleteAllBtn.addEventListener("click", async () => {
+        resetGlobalProdSecForm();
+        await persistGlobalProdSections([], false, "All product tabs deleted");
+      });
+
+      el.adminGlobalProdSecList.addEventListener("click", async (e) => {
+        const editBtn = e.target.closest("[data-edit-gsec]");
+        const delBtn = e.target.closest("[data-del-gsec]");
+        const current = Array.isArray(S.state.productInfoSections) ? [...S.state.productInfoSections] : [];
+        if (editBtn) {
+          const idx = Number(editBtn.dataset.editGsec);
+          const item = current[idx];
+          if (item) {
+            el.editingProdSecId.value = String(idx);
+            el.prodSecTitleInput.value = item.title;
+            el.prodSecBodyInput.value = item.body;
+            el.prodSecSubmitBtn.textContent = "Save Tab";
+            el.prodSecCancelBtn.classList.remove("hidden");
+            el.prodSecTitleInput.focus();
+          }
+          return;
+        }
+        if (delBtn) {
+          const idx = Number(delBtn.dataset.delGsec);
+          const removed = current.splice(idx, 1);
+          resetGlobalProdSecForm();
+          await persistGlobalProdSections(current, false, `Deleted "${removed[0]?.title || "tab"}"`);
+        }
       });
     }
 

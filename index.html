@@ -13,7 +13,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261220f" />
+  <link rel="stylesheet" href="/styles.css?v=20261220g" />
 </head>
 
 <body>
@@ -663,6 +663,20 @@
                     <textarea id="prodDesc" rows="2"
                       placeholder="Describe embroidery, dupatta fabric, stitching or jewelry finish..."></textarea>
                   </div>
+                  <div class="admin-prod-sections-box">
+                    <div class="admin-prod-sections-head">
+                      <div>
+                        <strong style="font-size:0.86rem;">Product Accordions (Details / Care / Delivery &amp; Exchange)</strong>
+                        <p class="muted-small" style="margin:0;">Leave as Store Defaults, or customize / edit / delete tabs just for this product.</p>
+                      </div>
+                      <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm" id="prodCustomizeSectionsBtn">Customize for This Product</button>
+                        <button type="button" class="btn btn-outline btn-sm hidden" id="prodAddSectionBtn">+ Add Tab</button>
+                        <button type="button" class="btn btn-outline btn-sm hidden" id="prodResetSectionsBtn">Use Store Defaults</button>
+                      </div>
+                    </div>
+                    <div id="adminProdSectionsList"></div>
+                  </div>
                   <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
                     <button type="submit" class="btn btn-primary" id="adminSubmitBtn">Publish Product to Store</button>
                     <button type="button" class="btn btn-outline hidden" id="adminCancelEditBtn">Cancel Edit</button>
@@ -774,6 +788,35 @@
                   <button type="button" class="btn btn-outline btn-sm hidden" id="announcementCancelEditBtn">Cancel</button>
                 </form>
                 <div class="announcement-admin-list" id="adminAnnouncementList"></div>
+              </div>
+
+              <div class="dash-card" style="margin-bottom:1.25rem;">
+                <div class="dash-card-head">
+                  <div>
+                    <h3>Product Page Tabs (Details, Care &amp; Delivery / Exchange)</h3>
+                    <p class="muted-small" style="margin-bottom:0;">Edit headings or text, add new sections, or delete any of these sections across the whole website.</p>
+                  </div>
+                  <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" id="prodSecResetBtn">Restore Defaults</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="prodSecDeleteAllBtn">Delete All Tabs</button>
+                  </div>
+                </div>
+                <form id="prodSecForm" class="admin-form" style="margin-top:0.5rem; margin-bottom:0.85rem;">
+                  <input type="hidden" id="editingProdSecId" value="" />
+                  <div class="form-field">
+                    <label for="prodSecTitleInput">Tab Heading *</label>
+                    <input type="text" id="prodSecTitleInput" maxlength="80" required placeholder="e.g. Care Instructions or Size Guide" />
+                  </div>
+                  <div class="form-field">
+                    <label for="prodSecBodyInput">Tab Content *</label>
+                    <textarea id="prodSecBodyInput" rows="2" maxlength="1200" required placeholder="Write text here (optional tags: {{description}}, {{brand}}, {{category}}, {{id}}, {{freeShipping}})"></textarea>
+                  </div>
+                  <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <button type="submit" class="btn btn-primary btn-sm" id="prodSecSubmitBtn">Add Tab</button>
+                    <button type="button" class="btn btn-outline btn-sm hidden" id="prodSecCancelBtn">Cancel Edit</button>
+                  </div>
+                </form>
+                <div class="announcement-admin-list" id="adminGlobalProdSecList"></div>
               </div>
 
               <div class="brands-cats-manager" style="margin-bottom:1.25rem;">
@@ -1093,12 +1136,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script src="/data.js?v=20261220f"></script>
-  <script src="/firebase-config.js?v=20261220f"></script>
-  <script src="/firebase-service.js?v=20261220f"></script>
-  <script src="/api-client.js?v=20261220f"></script>
-  <script src="/app.js?v=20261220f"></script>
-  <script src="/dashboards.js?v=20261220f"></script>
+  <script src="/data.js?v=20261220g"></script>
+  <script src="/firebase-config.js?v=20261220g"></script>
+  <script src="/firebase-service.js?v=20261220g"></script>
+  <script src="/api-client.js?v=20261220g"></script>
+  <script src="/app.js?v=20261220g"></script>
+  <script src="/dashboards.js?v=20261220g"></script>
 </body>
 
 </html>
