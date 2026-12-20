@@ -336,14 +336,6 @@
         S.state.categories
           .map((c) => `<option value="${S.escapeHtml(c.name)}">${S.escapeHtml(c.name)}</option>`)
           .join("");
-    if (el.cloudinaryStatusPill) {
-      if (api && api.isCloudinaryReady && api.isCloudinaryReady()) {
-        el.cloudinaryStatusPill.className = "status-pill delivered";
-        el.cloudinaryStatusPill.textContent = "Cloudinary CDN Connected";
-      } else {
-        el.cloudinaryStatusPill.className = "status-pill";
-        el.cloudinaryStatusPill.textContent = "Media: DB Mode (Cloudinary Optional)";
-      }
     }
   }
 
@@ -776,14 +768,6 @@
       S.showToast(toastMsg);
     } catch (err) {
       S.showToast(err.message || "Failed to update promo codes");
-    if (el.cloudinaryStatusPill) {
-      if (api && api.isCloudinaryReady && api.isCloudinaryReady()) {
-        el.cloudinaryStatusPill.className = "status-pill delivered";
-        el.cloudinaryStatusPill.textContent = "Cloudinary CDN Connected";
-      } else {
-        el.cloudinaryStatusPill.className = "status-pill";
-        el.cloudinaryStatusPill.textContent = "Media: DB Mode (Cloudinary Optional)";
-      }
     }
   }
 
@@ -835,14 +819,6 @@
       S.showToast(toastMsg);
     } catch (err) {
       S.showToast(err.message || "Failed to update top announcement bar");
-    if (el.cloudinaryStatusPill) {
-      if (api && api.isCloudinaryReady && api.isCloudinaryReady()) {
-        el.cloudinaryStatusPill.className = "status-pill delivered";
-        el.cloudinaryStatusPill.textContent = "Cloudinary CDN Connected";
-      } else {
-        el.cloudinaryStatusPill.className = "status-pill";
-        el.cloudinaryStatusPill.textContent = "Media: DB Mode (Cloudinary Optional)";
-      }
     }
   }
 
@@ -895,14 +871,6 @@
       S.showToast(toastMsg);
     } catch (err) {
       S.showToast(err.message || "Failed to update product page tabs");
-    if (el.cloudinaryStatusPill) {
-      if (api && api.isCloudinaryReady && api.isCloudinaryReady()) {
-        el.cloudinaryStatusPill.className = "status-pill delivered";
-        el.cloudinaryStatusPill.textContent = "Cloudinary CDN Connected";
-      } else {
-        el.cloudinaryStatusPill.className = "status-pill";
-        el.cloudinaryStatusPill.textContent = "Media: DB Mode (Cloudinary Optional)";
-      }
     }
   }
 
