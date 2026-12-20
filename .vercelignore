@@ -1,0 +1,10 @@
+server/serviceAccountKey*
+*serviceAccount*.json
+.env
+.env.*
+server/.env
+public/
+server/public/
+node_modules/
+server/node_modules/
+.git/

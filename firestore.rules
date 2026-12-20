@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Public catalog is read-only for visitors; all writes go through authenticated /api/admin/* backend routes
+    match /products/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /brands/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /categories/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /hero_slides/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Orders, customer PII, storefront settings (promo codes / payment accounts), and rate-limit buckets:
+    // Strictly backend Admin SDK only (blocked from direct browser Firestore access)
+    match /orders/{docId} {
+      allow read, write: if false;
+    }
+    match /users/{docId} {
+      allow read, write: if false;
+    }
+    match /settings/{docId} {
+      allow read, write: if false;
+    }
+    match /_rate_limits/{docId} {
+      allow read, write: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

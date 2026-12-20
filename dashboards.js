@@ -160,14 +160,9 @@
   function getUserOrders(user) {
     if (!user) return [];
     const userEmail = user.email ? user.email.toLowerCase() : "";
-    const userPhones = S.getPhoneVariants ? S.getPhoneVariants(user.phone) : [];
     return S.state.orders.filter((o) => {
       if (o.userId && o.userId === user.id) return true;
-      if (userEmail && o.userEmail && o.userEmail.toLowerCase() === userEmail) return true;
-      if (userPhones.length && S.getPhoneVariants) {
-        const orderPhones = S.getPhoneVariants(o.phoneDigits || o.phone);
-        if (orderPhones.some((p) => userPhones.includes(p))) return true;
-      }
+      if (!o.userId && userEmail && o.userEmail && o.userEmail.toLowerCase() === userEmail) return true;
       return false;
     });
   }
@@ -185,12 +180,7 @@
 
   function renderOrderCards(orders) {
     if (!orders.length) {
-      const user = S.getCurrentUser();
-      const missingPhoneTip =
-        user && !user.phone
-          ? `<br/><small style="color:var(--ink-secondary);">Ordered before creating your account? Save your checkout mobile number in <strong>Profile &amp; Address</strong> to link past orders automatically.</small>`
-          : "";
-      return `<p style="color:var(--ink-muted); padding:1.25rem 0;">No orders yet. Explore our Stitched, Unstitched, Stoles &amp; Jewelry collections to place your first COD order!${missingPhoneTip}</p>`;
+      return `<p style="color:var(--ink-muted); padding:1.25rem 0;">No orders yet. Explore our Stitched, Unstitched, Stoles &amp; Jewelry collections to place your first order!<br/><small style="color:var(--ink-secondary);">Ordered as a guest on another device? Use <strong>Track Your Order</strong> with your Order ID &amp; mobile number.</small></p>`;
     }
 
     return `<div class="admin-orders-list">` + orders
@@ -1090,6 +1080,10 @@
 
       if (phone.length !== 11) {
         S.showToast("Mobile number must be exactly 11 digits (e.g. 03001234567).");
+        return;
+      }
+      if (password.length < 6) {
+        S.showToast("Password must be at least 6 characters.");
         return;
       }
 

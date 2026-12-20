@@ -38,8 +38,8 @@ app.use(
         scriptSrc: ["'self'", "https://www.gstatic.com", "https://apis.google.com"],
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
-        imgSrc: ["'self'", "data:", "https:", "http:"],
-        mediaSrc: ["'self'", "data:", "blob:", "https:", "http:"],
+        imgSrc: ["'self'", "data:", "https:"],
+        mediaSrc: ["'self'", "data:", "blob:", "https:"],
         connectSrc: [
           "'self'",
           "https://*.googleapis.com",
@@ -60,19 +60,28 @@ app.use(
   })
 );
 
-// CORS for separated frontend/backend hosting (e.g. Netlify + Render)
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
+// Strict CORS allowlist (never allow arbitrary third-party origins in production)
+const envOrigins = (process.env.ALLOWED_ORIGINS || "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
+const isProductionEnv = Boolean(process.env.VERCEL || process.env.NODE_ENV === "production");
+const allowedOrigins = new Set([
+  "https://bm-collection-two.vercel.app",
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+  ...(!isProductionEnv ? ["http://localhost:3000", "http://127.0.0.1:3000"] : []),
+  ...envOrigins
+]);
 
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || !allowedOrigins.length || allowedOrigins.includes(origin)) {
+      if (!origin || allowedOrigins.has(origin)) {
         return callback(null, true);
       }
-      return callback(new Error("Origin not allowed by CORS"));
+      const err = new Error("Origin not allowed by CORS");
+      err.status = 403;
+      return callback(err);
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
@@ -109,7 +118,7 @@ app.use((err, req, res, next) => {
     console.error("[BM Backend Error]", err);
   }
   res.status(status).json({
-    error: err.message || "Internal server error"
+    error: status >= 500 ? "Internal server error" : (err.message || "Request failed")
   });
 });
 

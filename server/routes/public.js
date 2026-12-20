@@ -4,13 +4,14 @@
 
 const express = require("express");
 const crypto = require("crypto");
-const rateLimit = require("express-rate-limit");
+const { createPersistentLimiter } = require("../rateLimit");
 const {
   ALLOWED_PAYMENT_METHODS,
   ADMIN_EMAIL,
   DEFAULT_HERO_SLIDES,
   DEFAULT_PRODUCT_INFO_SECTIONS,
   DEFAULT_PAYMENT_ACCOUNTS,
+  isSafeRasterDataUrl,
   normalizePhone,
   normalizePhone11,
   getPhoneVariants,
@@ -29,19 +30,17 @@ const { isEmailAlertConfigured, sendOrderAlertEmail } = require("../notification
 
 const router = express.Router();
 
-const orderLimiter = rateLimit({
+const orderLimiter = createPersistentLimiter({
+  namespace: "order",
   windowMs: 15 * 60 * 1000,
-  max: 15,
-  standardHeaders: true,
-  legacyHeaders: false,
+  max: 10,
   message: { error: "Too many orders from this IP. Please wait a few minutes or order via WhatsApp." }
 });
 
-const trackLimiter = rateLimit({
+const trackLimiter = createPersistentLimiter({
+  namespace: "track",
   windowMs: 10 * 60 * 1000,
-  max: 30,
-  standardHeaders: true,
-  legacyHeaders: false,
+  max: 20,
   message: { error: "Too many tracking attempts. Please try again shortly." }
 });
 
@@ -175,7 +174,7 @@ router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (r
     const db = getDb();
     let orderId = null;
     for (let attempt = 0; attempt < 5; attempt++) {
-      const candidate = "BM-" + crypto.randomInt(100000, 999999);
+      const candidate = "BM-" + crypto.randomBytes(4).toString("hex").toUpperCase();
       const existing = await db.collection(COLLECTIONS.ORDERS).doc(candidate).get();
       if (!existing.exists) {
         orderId = candidate;
@@ -183,14 +182,14 @@ router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (r
       }
     }
     if (!orderId) {
-      orderId = "BM-" + Date.now().toString().slice(-6);
+      orderId = "BM-" + crypto.randomBytes(5).toString("hex").toUpperCase();
     }
 
     const isPrepaid = cleanPayment !== "Cash on Delivery (COD)";
     const cleanTxnId = isPrepaid ? String(paymentTxnId || "").trim().slice(0, 60) : "";
     const rawProof = isPrepaid ? String(paymentProofImage || "").trim() : "";
     const cleanProofImage =
-      rawProof && rawProof.startsWith("data:image/") && rawProof.length <= 450000 ? rawProof : null;
+      rawProof && isSafeRasterDataUrl(rawProof) && rawProof.length <= 450000 ? rawProof : null;
 
     if (rawProof && !cleanProofImage) {
       return res.status(400).json({ error: "Payment screenshot is too large or invalid. Please upload a smaller image or share via WhatsApp." });

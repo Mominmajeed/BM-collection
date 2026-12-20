@@ -98,15 +98,29 @@ const DEFAULT_PAYMENT_ACCOUNTS = {
   instructions: "Transfer the exact total amount and enter your Transaction ID (TID) or upload/send payment screenshot on WhatsApp (+92 313 4973336) after confirming."
 };
 
+function isSafeRasterDataUrl(clean) {
+  return (
+    clean.startsWith("data:image/jpeg;base64,") ||
+    clean.startsWith("data:image/jpg;base64,") ||
+    clean.startsWith("data:image/png;base64,") ||
+    clean.startsWith("data:image/webp;base64,") ||
+    clean.startsWith("data:image/gif;base64,")
+  );
+}
+
+function isSafeHttpsOrLocalUrl(clean) {
+  return (
+    clean.startsWith("https://") ||
+    clean.startsWith("http://localhost") ||
+    clean.startsWith("http://127.0.0.1") ||
+    clean.startsWith("assets/") ||
+    clean.startsWith("/assets/")
+  );
+}
+
 function sanitizeImageUrl(url) {
   const clean = String(url || "").trim();
-  if (
-    clean.startsWith("https://") ||
-    clean.startsWith("http://") ||
-    clean.startsWith("assets/") ||
-    clean.startsWith("/assets/") ||
-    clean.startsWith("data:image/")
-  ) {
+  if (isSafeHttpsOrLocalUrl(clean) || isSafeRasterDataUrl(clean)) {
     return clean;
   }
   return "assets/images/stitched-emerald.jpg";
@@ -114,13 +128,12 @@ function sanitizeImageUrl(url) {
 
 function sanitizeMediaUrl(url, mediaType = "image") {
   const clean = String(url || "").trim();
+  if (isSafeHttpsOrLocalUrl(clean) || isSafeRasterDataUrl(clean)) {
+    return clean;
+  }
   if (
-    clean.startsWith("https://") ||
-    clean.startsWith("http://") ||
-    clean.startsWith("assets/") ||
-    clean.startsWith("/assets/") ||
-    clean.startsWith("data:image/") ||
-    (mediaType === "video" && clean.startsWith("data:video/"))
+    mediaType === "video" &&
+    (clean.startsWith("data:video/mp4;") || clean.startsWith("data:video/webm;"))
   ) {
     return clean;
   }
@@ -175,6 +188,7 @@ module.exports = {
   DEFAULT_HERO_SLIDES,
   DEFAULT_PRODUCT_INFO_SECTIONS,
   DEFAULT_PAYMENT_ACCOUNTS,
+  isSafeRasterDataUrl,
   sanitizeImageUrl,
   sanitizeMediaUrl,
   slugId,

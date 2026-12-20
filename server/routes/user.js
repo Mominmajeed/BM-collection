@@ -4,7 +4,7 @@
 
 const express = require("express");
 const { COLLECTIONS, getDb, requireAuth } = require("../firebaseAdmin");
-const { normalizePhone, normalizePhone11, getPhoneVariants, sanitizeOrderForClient } = require("../config");
+const { normalizePhone11, sanitizeOrderForClient } = require("../config");
 
 const router = express.Router();
 
@@ -51,17 +51,14 @@ router.get("/orders", async (req, res, next) => {
     const db = getDb();
     const ordersCol = db.collection(COLLECTIONS.ORDERS);
     const emailLower = req.user.email ? String(req.user.email).toLowerCase() : "";
+    const emailVerified = Boolean(req.user.email_verified);
 
-    const userDoc = await db.collection(COLLECTIONS.USERS).doc(req.user.uid).get();
-    const profilePhone = userDoc.exists ? userDoc.data()?.phone || "" : "";
-    const phoneVariants = getPhoneVariants(profilePhone);
-
+    // Security: never link/return guest orders by unverified profile phone number.
+    // Guest orders are claimed cryptographically via /api/user/claim-orders (claimToken),
+    // or matched against a Firebase-verified email address.
     const queries = [ordersCol.where("userId", "==", req.user.uid).get()];
-    if (emailLower) {
+    if (emailVerified && emailLower) {
       queries.push(ordersCol.where("userEmail", "==", emailLower).get());
-    }
-    if (phoneVariants.length) {
-      queries.push(ordersCol.where("phoneDigits", "in", phoneVariants).get());
     }
 
     const snaps = await Promise.all(queries);
@@ -75,15 +72,13 @@ router.get("/orders", async (req, res, next) => {
         const ownedByUser = data.userId === req.user.uid;
         if (!ownedByUser && !isGuestOrder) continue;
 
-        if (isGuestOrder) {
+        if (isGuestOrder && emailVerified && emailLower && data.userEmail === emailLower) {
           linkUpdates.push(
             doc.ref.update({
-              userId: req.user.uid,
-              ...(emailLower && !data.userEmail ? { userEmail: emailLower } : {})
+              userId: req.user.uid
             })
           );
           data.userId = req.user.uid;
-          if (emailLower && !data.userEmail) data.userEmail = emailLower;
         }
         mergedMap.set(doc.id, sanitizeOrderForClient(data));
       }
