@@ -4,26 +4,26 @@
    ========================================================================== */
 
 :root {
-  --bg-page: #FFFFFF;
+  --bg-page: #F4F5F7;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #F4F4F4;
+  --bg-subtle: #EAECEF;
   --bg-emerald: #111111;
   --bg-emerald-dark: #000000;
-  --bg-charcoal: #0A0A0A;
+  --bg-charcoal: #0E0F12;
 
   --ink-primary: #0A0A0A;
-  --ink-secondary: #4A4A4A;
-  --ink-muted: #737373;
+  --ink-secondary: #4B4F56;
+  --ink-muted: #767A82;
   --ink-on-dark: #FFFFFF;
 
-  --accent-gold: #FFFFFF;
+  --accent-gold: #D1D5DB;
   --accent-gold-light: #FFFFFF;
-  --accent-gold-soft: #F2F2F2;
+  --accent-gold-soft: #F0F1F4;
   --accent-sale: #111111;
   --accent-whatsapp: #1D8A4E;
 
-  --border-light: #E5E5E5;
-  --border-strong: #CCCCCC;
+  --border-light: #E2E4E9;
+  --border-strong: #C6CAD2;
 
   --font-display: 'Cormorant Garamond', Georgia, serif;
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -33,9 +33,9 @@
   --radius-lg: 18px;
   --radius-pill: 999px;
 
-  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.1);
-  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.24);
+  --shadow-sm: 0 2px 12px rgba(10, 10, 10, 0.045);
+  --shadow-md: 0 14px 32px rgba(10, 10, 10, 0.09);
+  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.22);
 
   --transition: 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -679,7 +679,7 @@ h1, h2, h3 {
 }
 
 .brand-card {
-  background: var(--bg-page);
+  background: #F7F8FA;
   border: 1px solid var(--border-light);
   border-radius: var(--radius-pill);
   padding: 0.44rem 0.95rem;
@@ -966,13 +966,14 @@ h1, h2, h3 {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  box-shadow: var(--shadow-sm);
   transition: all var(--transition);
 }
 
 .product-card:hover {
   transform: translateY(-4px);
   box-shadow: var(--shadow-md);
-  border-color: var(--accent-gold);
+  border-color: var(--border-strong);
 }
 
 .product-media {
@@ -1117,7 +1118,7 @@ h1, h2, h3 {
   padding: 0.52rem 0.75rem;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
-  background: var(--bg-page);
+  background: #F6F7F9;
   color: var(--ink-primary);
   font-size: 0.8rem;
   font-weight: 600;
@@ -1153,8 +1154,8 @@ h1, h2, h3 {
    Trust Section & Footer
    ========================================================================== */
 .trust-section {
-  background: var(--bg-subtle);
-  padding: 1.5rem 0;
+  background: #ECEEF2;
+  padding: 1.75rem 0;
   border-top: 1px solid var(--border-light);
 }
 
@@ -1166,9 +1167,10 @@ h1, h2, h3 {
 
 .trust-card {
   background: var(--bg-surface);
-  padding: 0.9rem 1rem;
+  padding: 0.95rem 1.05rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-light);
+  box-shadow: var(--shadow-sm);
 }
 
 .trust-icon {
@@ -2695,7 +2697,7 @@ h1, h2, h3 {
 
 .product-detail-shell {
   padding: 1.5rem 0 4rem;
-  background: #ffffff;
+  background: linear-gradient(180deg, #F6F7F9 0%, #FFFFFF 360px);
   min-height: 75vh;
 }
 
