@@ -4,6 +4,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const admin = require("firebase-admin");
 const { ADMIN_EMAIL } = require("./config");
 
@@ -21,24 +22,26 @@ let initialized = false;
 let initError = null;
 let db = null;
 let auth = null;
+let signingSecret = null;
 
 function initFirebaseAdmin() {
   if (initialized) return true;
 
   try {
     let credential = null;
+    let parsedCred = null;
 
     if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-      const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON.trim());
-      if (parsed.private_key && parsed.private_key.includes("\\n")) {
-        parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
+      parsedCred = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON.trim());
+      if (parsedCred.private_key && parsedCred.private_key.includes("\\n")) {
+        parsedCred.private_key = parsedCred.private_key.replace(/\\n/g, "\n");
       }
-      credential = admin.credential.cert(parsed);
+      credential = admin.credential.cert(parsedCred);
     } else {
       const localKeyPath = path.join(__dirname, "serviceAccountKey.json");
       if (fs.existsSync(localKeyPath)) {
-        const parsed = JSON.parse(fs.readFileSync(localKeyPath, "utf8"));
-        credential = admin.credential.cert(parsed);
+        parsedCred = JSON.parse(fs.readFileSync(localKeyPath, "utf8"));
+        credential = admin.credential.cert(parsedCred);
       }
     }
 
@@ -51,6 +54,11 @@ function initFirebaseAdmin() {
     if (!admin.apps.length) {
       admin.initializeApp({ credential });
     }
+
+    const secretSeed =
+      process.env.CHECKOUT_SIGNING_SECRET ||
+      `${parsedCred?.project_id || ""}:${parsedCred?.private_key_id || ""}:${parsedCred?.client_email || ""}`;
+    signingSecret = crypto.createHash("sha256").update(secretSeed).digest();
 
     db = admin.firestore();
     auth = admin.auth();
@@ -111,19 +119,43 @@ async function requireAuth(req, res, next) {
 }
 
 async function requireAdmin(req, res, next) {
-  await requireAuth(req, res, () => {
+  await requireAuth(req, res, async () => {
     const email = (req.user?.email || "").toLowerCase();
-    if (email !== ADMIN_EMAIL) {
-      return res.status(403).json({ error: "Forbidden: Store Admin access only." });
+    const hasClaim = req.user?.admin === true;
+    const isVerifiedEmailMatch = email === ADMIN_EMAIL && req.user?.email_verified === true;
+
+    if (hasClaim || isVerifiedEmailMatch) {
+      return next();
     }
-    next();
+
+    // Fallback check for cached ID tokens shortly after verification/claim assignment
+    if (email === ADMIN_EMAIL && req.user?.uid) {
+      try {
+        const record = await auth.getUser(req.user.uid);
+        if (!record.disabled && (record.customClaims?.admin === true || record.emailVerified === true)) {
+          return next();
+        }
+      } catch {}
+    }
+
+    return res.status(403).json({ error: "Forbidden: Store Admin access only." });
   });
+}
+
+function getTimestamp(ms) {
+  return admin.firestore.Timestamp.fromMillis(ms);
+}
+
+function getSigningSecret() {
+  return signingSecret || crypto.randomBytes(32);
 }
 
 module.exports = {
   COLLECTIONS,
   getDb: () => db,
   getAuth: () => auth,
+  getTimestamp,
+  getSigningSecret,
   isReady: () => initialized,
   getInitError: () => initError,
   requireBackendReady,

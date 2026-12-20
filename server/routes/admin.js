@@ -18,6 +18,7 @@ const {
   slugId
 } = require("../config");
 const { COLLECTIONS, getDb, requireAdmin } = require("../firebaseAdmin");
+const { createPersistentLimiter } = require("../rateLimit");
 const {
   getStorePricingSettings,
   normalizePromoList,
@@ -26,6 +27,14 @@ const {
 
 const router = express.Router();
 
+const adminLimiter = createPersistentLimiter({
+  namespace: "admin",
+  windowMs: 10 * 60 * 1000,
+  max: 120,
+  message: { error: "Too many admin requests. Please wait a moment." }
+});
+
+router.use(adminLimiter);
 router.use(requireAdmin);
 
 function loadDefaultsFromDataJs() {
@@ -45,8 +54,8 @@ router.get("/overview", async (req, res, next) => {
   try {
     const db = getDb();
     const [ordersSnap, usersSnap, pricing] = await Promise.all([
-      db.collection(COLLECTIONS.ORDERS).orderBy("createdAt", "desc").get(),
-      db.collection(COLLECTIONS.USERS).get(),
+      db.collection(COLLECTIONS.ORDERS).orderBy("createdAt", "desc").limit(250).get(),
+      db.collection(COLLECTIONS.USERS).limit(250).get(),
       getStorePricingSettings(db)
     ]);
 

@@ -20,6 +20,8 @@ const {
 const {
   COLLECTIONS,
   getDb,
+  getTimestamp,
+  getSigningSecret,
   isReady,
   getInitError,
   requireBackendReady,
@@ -43,6 +45,76 @@ const trackLimiter = createPersistentLimiter({
   max: 20,
   message: { error: "Too many tracking attempts. Please try again shortly." }
 });
+
+const quoteLimiter = createPersistentLimiter({
+  namespace: "quote",
+  windowMs: 10 * 60 * 1000,
+  max: 45,
+  message: { error: "Too many cart requests. Please wait a moment and try again." }
+});
+
+function issueCheckoutToken() {
+  const now = Date.now();
+  const payload = {
+    jti: crypto.randomBytes(12).toString("hex"),
+    iat: now,
+    exp: now + 30 * 60 * 1000
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto.createHmac("sha256", getSigningSecret()).update(encoded).digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+async function verifyAndConsumeCheckoutToken(token, db) {
+  const clean = String(token || "").trim();
+  const parts = clean.split(".");
+  if (parts.length !== 2) return { ok: false, reason: "Session verification failed. Please reopen checkout and try again." };
+
+  const [encoded, sig] = parts;
+  const expectedSig = crypto.createHmac("sha256", getSigningSecret()).update(encoded).digest("base64url");
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return { ok: false, reason: "Invalid checkout session. Please refresh and try again." };
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+  } catch {
+    return { ok: false, reason: "Corrupted checkout session. Please reopen checkout." };
+  }
+
+  const now = Date.now();
+  if (!payload || !payload.jti || !payload.iat || !payload.exp) {
+    return { ok: false, reason: "Invalid checkout token." };
+  }
+  if (now > payload.exp) {
+    return { ok: false, reason: "Checkout session expired. Please reopen checkout and confirm again." };
+  }
+  if (now - payload.iat < 1200) {
+    return { ok: false, reason: "Submitted too quickly. Please wait a second and try again." };
+  }
+
+  const nonceRef = db.collection("_rate_limits").doc(`nonce_${String(payload.jti).replace(/[^a-f0-9]/g, "")}`);
+  let alreadyUsed = false;
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(nonceRef);
+    if (snap.exists) {
+      alreadyUsed = true;
+      return;
+    }
+    tx.set(nonceRef, {
+      used: true,
+      expiresAt: getTimestamp(payload.exp + 3600000)
+    });
+  });
+
+  if (alreadyUsed) {
+    return { ok: false, reason: "This checkout form was already submitted. Reopen checkout to place a new order." };
+  }
+  return { ok: true };
+}
 
 router.get("/health", (req, res) => {
   res.json({
@@ -68,11 +140,11 @@ router.get("/catalog", requireBackendReady, async (req, res, next) => {
     const db = getDb();
     const [{ shipping }, prodSnap, brandSnap, catSnap, settingsDoc, heroSnap] = await Promise.all([
       getStorePricingSettings(db),
-      db.collection(COLLECTIONS.PRODUCTS).orderBy("createdAt", "desc").get(),
-      db.collection(COLLECTIONS.BRANDS).orderBy("order", "asc").get(),
-      db.collection(COLLECTIONS.CATEGORIES).orderBy("order", "asc").get(),
+      db.collection(COLLECTIONS.PRODUCTS).orderBy("createdAt", "desc").limit(200).get(),
+      db.collection(COLLECTIONS.BRANDS).orderBy("order", "asc").limit(50).get(),
+      db.collection(COLLECTIONS.CATEGORIES).orderBy("order", "asc").limit(50).get(),
       db.collection(COLLECTIONS.SETTINGS).doc("storefront").get(),
-      db.collection(COLLECTIONS.HERO_SLIDES).orderBy("order", "asc").get()
+      db.collection(COLLECTIONS.HERO_SLIDES).orderBy("order", "asc").limit(20).get()
     ]);
 
     const settingsData = settingsDoc.exists ? settingsDoc.data() || {} : {};
@@ -122,8 +194,8 @@ router.get("/catalog", requireBackendReady, async (req, res, next) => {
   }
 });
 
-// Authoritative server-side cart & promo quote
-router.post("/cart/quote", requireBackendReady, async (req, res, next) => {
+// Authoritative server-side cart & promo quote (rate-limited against promo brute-forcing)
+router.post("/cart/quote", quoteLimiter, requireBackendReady, async (req, res, next) => {
   try {
     const { items, promoCode } = req.body || {};
     const quote = await calculateOrderQuote(items, promoCode);
@@ -138,10 +210,32 @@ router.post("/cart/quote", requireBackendReady, async (req, res, next) => {
   }
 });
 
+// Issue short-lived anti-bot checkout session token
+router.get("/orders/checkout-token", quoteLimiter, requireBackendReady, (req, res) => {
+  res.json({ checkoutToken: issueCheckoutToken() });
+});
+
 // Secure server-side order creation
 router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (req, res, next) => {
   try {
-    const { items, promoCode, customer, phone, city, payment, address, notes, paymentTxnId, paymentProofImage } = req.body || {};
+    const {
+      items,
+      promoCode,
+      customer,
+      phone,
+      city,
+      payment,
+      address,
+      notes,
+      paymentTxnId,
+      paymentProofImage,
+      checkoutToken,
+      website
+    } = req.body || {};
+
+    if (String(website || "").trim()) {
+      return res.status(400).json({ error: "Invalid order submission." });
+    }
 
     const cleanCustomer = String(customer || "").trim();
     const cleanPhone = normalizePhone11(phone);
@@ -172,6 +266,11 @@ router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (r
     }
 
     const db = getDb();
+    const tokenCheck = await verifyAndConsumeCheckoutToken(checkoutToken, db);
+    if (!tokenCheck.ok) {
+      return res.status(400).json({ error: tokenCheck.reason });
+    }
+
     let orderId = null;
     for (let attempt = 0; attempt < 5; attempt++) {
       const candidate = "BM-" + crypto.randomBytes(4).toString("hex").toUpperCase();

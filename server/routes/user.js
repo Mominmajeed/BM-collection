@@ -4,10 +4,19 @@
 
 const express = require("express");
 const { COLLECTIONS, getDb, requireAuth } = require("../firebaseAdmin");
+const { createPersistentLimiter } = require("../rateLimit");
 const { normalizePhone11, sanitizeOrderForClient } = require("../config");
 
 const router = express.Router();
 
+const userLimiter = createPersistentLimiter({
+  namespace: "user",
+  windowMs: 10 * 60 * 1000,
+  max: 60,
+  message: { error: "Too many account requests. Please try again shortly." }
+});
+
+router.use(userLimiter);
 router.use(requireAuth);
 
 router.post("/claim-orders", async (req, res, next) => {

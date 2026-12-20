@@ -1736,6 +1736,7 @@
   // COD Checkout & Order Confirmation (Auto-fills from Logged-in User)
   // ========================================================================
   let checkoutProofDataUrl = "";
+  let checkoutSessionToken = "";
 
   function renderProofPreview() {
     if (!el.custProofPreview) return;
@@ -1829,7 +1830,16 @@
       return;
     }
 
-    await syncServerQuote();
+    const tokenPromise =
+      window.BMAPI && window.BMAPI.isBackendDbReady()
+        ? window.BMAPI.getCheckoutToken()
+            .then((r) => {
+              checkoutSessionToken = r?.checkoutToken || "";
+            })
+            .catch(() => {})
+        : Promise.resolve();
+
+    await Promise.all([syncServerQuote(), tokenPromise]);
 
     const user = getCurrentUser();
     if (user) {
@@ -1872,6 +1882,8 @@
     const address = document.getElementById("custAddress").value.trim();
     const notes = document.getElementById("custNotes").value.trim();
     const paymentTxnId = el.custTxnId ? el.custTxnId.value.trim() : "";
+    const hpInput = document.getElementById("custCompanyWebsite");
+    const website = hpInput ? hpInput.value : "";
 
     if (phone.length !== 11) {
       showToast("Mobile number must be exactly 11 digits (e.g. 03001234567).");
@@ -1881,6 +1893,13 @@
     if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
       showToast("Backend server is required to place verified orders.");
       return;
+    }
+
+    if (!checkoutSessionToken) {
+      try {
+        const tRes = await window.BMAPI.getCheckoutToken();
+        checkoutSessionToken = tRes?.checkoutToken || "";
+      } catch {}
     }
 
     let createdOrder;
@@ -1894,9 +1913,12 @@
         payment,
         paymentTxnId,
         paymentProofImage: payment !== "Cash on Delivery (COD)" ? checkoutProofDataUrl : "",
+        checkoutToken: checkoutSessionToken,
+        website,
         address,
         notes
       });
+      checkoutSessionToken = "";
       createdOrder = res.order;
       if (res.claimToken && createdOrder && createdOrder.orderId) {
         const claims = loadFromStorage(STORAGE_KEYS.GUEST_CLAIMS, []);
@@ -1907,6 +1929,12 @@
         saveToStorage(STORAGE_KEYS.GUEST_CLAIMS, nextClaims);
       }
     } catch (err) {
+      checkoutSessionToken = "";
+      window.BMAPI.getCheckoutToken()
+        .then((r) => {
+          checkoutSessionToken = r?.checkoutToken || "";
+        })
+        .catch(() => {});
       showToast(err.message || "Order submission failed");
       return;
     }
@@ -2609,6 +2637,7 @@
     savePrivateToStorage,
     sanitizeImageUrl,
     sanitizeMediaUrl,
+    isSafeRasterDataUrl,
     sanitizePhone11,
     getPhoneVariants,
     formatPKR,

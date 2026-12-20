@@ -61,6 +61,7 @@
     getCatalog: () => request("/api/catalog"),
     quoteCart: (items, promoCode) =>
       request("/api/cart/quote", { method: "POST", body: { items, promoCode } }),
+    getCheckoutToken: () => request("/api/orders/checkout-token"),
     placeOrder: (payload) =>
       request("/api/orders", { method: "POST", body: payload }),
     trackOrder: (orderId, phone) =>

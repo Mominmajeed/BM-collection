@@ -471,8 +471,12 @@
           ? `<span class="status-pill delivered">✓ Price Verified</span>`
           : `<span class="status-pill cancelled">⚠ ${check.expectedTotal !== null ? "Expected " + S.formatPKR(check.expectedTotal) : "Unknown Item"}</span>`;
         const isPrepaid = o.payment && o.payment !== "Cash on Delivery (COD)";
+        const safeProofImg =
+          o.paymentProofImage && (!S.isSafeRasterDataUrl || S.isSafeRasterDataUrl(o.paymentProofImage))
+            ? o.paymentProofImage
+            : null;
         const proofBadge = isPrepaid
-          ? o.paymentTxnId || o.paymentProofImage
+          ? o.paymentTxnId || safeProofImg
             ? `<span class="status-pill confirmed">${o.paymentTxnId ? "TID: " + S.escapeHtml(o.paymentTxnId) : "Proof Attached"}</span>`
             : `<span class="status-pill pending">Awaiting Transfer Proof</span>`
           : "";
@@ -494,11 +498,11 @@
               <div style="font-size:0.78rem; margin-top:0.25rem;">
                 <strong>${S.formatPKR(o.total)}</strong> • ${S.escapeHtml(o.payment)} • ${S.escapeHtml(o.date)}
               </div>
-              ${o.paymentProofImage
+              ${safeProofImg
                 ? `<div style="margin-top:0.4rem;">
                      <button type="button" class="btn btn-outline btn-sm" data-toggle-proof="${S.escapeHtml(o.orderId)}">View Payment Screenshot</button>
                      <div class="admin-proof-box hidden" id="proof-${S.escapeHtml(o.orderId)}">
-                       <img src="${S.escapeHtml(o.paymentProofImage)}" alt="Payment screenshot for ${S.escapeHtml(o.orderId)}" />
+                       <img src="${S.escapeHtml(safeProofImg)}" alt="Payment screenshot for ${S.escapeHtml(o.orderId)}" />
                      </div>
                    </div>`
                 : ""}

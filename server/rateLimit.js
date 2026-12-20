@@ -3,13 +3,20 @@
 // ==========================================================================
 
 const crypto = require("crypto");
-const { getDb, isReady } = require("./firebaseAdmin");
+const { getDb, getTimestamp, isReady } = require("./firebaseAdmin");
 
 const RATE_LIMIT_COLLECTION = "_rate_limits";
 
 function getClientIp(req) {
-  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-  return fwd || req.ip || req.socket?.remoteAddress || "unknown";
+  // Never trust client-supplied first entry of x-forwarded-for (easily spoofed).
+  // On Vercel, x-vercel-forwarded-for and x-real-ip are set/overwritten by the edge proxy.
+  if (process.env.VERCEL) {
+    const vercelIp = String(req.headers["x-vercel-forwarded-for"] || req.headers["x-real-ip"] || "")
+      .split(",")[0]
+      .trim();
+    if (vercelIp) return vercelIp;
+  }
+  return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
 function createPersistentLimiter({ namespace, windowMs, max, message }) {
@@ -38,6 +45,7 @@ function createPersistentLimiter({ namespace, windowMs, max, message }) {
           tx.set(ref, {
             count: 1,
             resetAt: now + windowMs,
+            expiresAt: getTimestamp(now + windowMs + 3600000),
             updatedAt: now
           });
           return;
@@ -51,6 +59,7 @@ function createPersistentLimiter({ namespace, windowMs, max, message }) {
 
         tx.update(ref, {
           count: data.count + 1,
+          expiresAt: getTimestamp(Math.max(data.resetAt, now + windowMs) + 3600000),
           updatedAt: now
         });
       });
