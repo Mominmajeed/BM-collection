@@ -42,6 +42,7 @@ app.use(
         mediaSrc: ["'self'", "data:", "blob:", "https:"],
         connectSrc: [
           "'self'",
+          "https://api.cloudinary.com",
           "https://*.googleapis.com",
           "https://*.firebaseio.com",
           "https://*.cloudfunctions.net",

@@ -24,6 +24,7 @@ const {
   normalizePromoList,
   normalizeShippingSettings
 } = require("../pricing");
+const { isCloudinaryConfigured, signCloudinaryUpload } = require("../cloudinary");
 
 const router = express.Router();
 
@@ -63,11 +64,18 @@ router.get("/overview", async (req, res, next) => {
       orders: ordersSnap.docs.map((d) => sanitizeOrderForClient(d.data())),
       users: usersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       promoCodes: pricing.promoCodes,
-      shipping: pricing.shipping
+      shipping: pricing.shipping,
+      cloudinaryConfigured: isCloudinaryConfigured()
     });
   } catch (err) {
     next(err);
   }
+});
+
+// Signed Cloudinary upload credentials (Admin only — API secret never leaves backend)
+router.post("/media-signature", (req, res) => {
+  const resourceType = req.body?.resourceType === "video" ? "video" : "image";
+  res.json(signCloudinaryUpload({ folder: "bm-collection/catalog", resourceType }));
 });
 
 function parseProductPayload(body, existingId) {

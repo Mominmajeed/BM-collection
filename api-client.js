@@ -9,6 +9,7 @@
 
   let backendOnline = false;
   let firebaseAdminReady = false;
+  let cloudinaryReady = false;
 
   function apiUrl(path) {
     const base = String(window.BM_API_BASE || "").replace(/\/+$/, "");
@@ -46,19 +47,29 @@
       const data = await request("/api/health");
       backendOnline = Boolean(data.ok);
       firebaseAdminReady = Boolean(data.firebaseAdminReady);
+      cloudinaryReady = Boolean(data.cloudinaryConfigured);
       return data;
     } catch {
       backendOnline = false;
       firebaseAdminReady = false;
-      return { ok: false, firebaseAdminReady: false };
+      cloudinaryReady = false;
+      return { ok: false, firebaseAdminReady: false, cloudinaryConfigured: false };
     }
   }
 
   window.BMAPI = {
     isBackendOnline: () => backendOnline,
     isBackendDbReady: () => backendOnline && firebaseAdminReady,
+    isCloudinaryReady: () => cloudinaryReady,
+    setCloudinaryReady: (val) => {
+      cloudinaryReady = Boolean(val);
+    },
     checkHealth,
-    getCatalog: () => request("/api/catalog"),
+    getCatalog: (fresh = false) => request(fresh ? "/api/catalog?fresh=1" : "/api/catalog"),
+    getAdminMediaSignature: (resourceType = "image") =>
+      request("/api/admin/media-signature", { method: "POST", body: { resourceType } }),
+    getProofUploadSignature: () =>
+      request("/api/orders/proof-signature", { method: "POST" }),
     quoteCart: (items, promoCode) =>
       request("/api/cart/quote", { method: "POST", body: { items, promoCode } }),
     getCheckoutToken: () => request("/api/orders/checkout-token"),

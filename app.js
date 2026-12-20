@@ -171,6 +171,45 @@
     );
   }
 
+  function isSafeCloudinaryUrl(clean) {
+    return typeof clean === "string" && clean.startsWith("https://res.cloudinary.com/") && clean.length <= 500;
+  }
+
+  async function uploadMediaWithFallback(file, resourceType, getSigFn, onFallback) {
+    if (window.BMAPI && window.BMAPI.isBackendDbReady() && typeof getSigFn === "function") {
+      try {
+        const sig = await getSigFn();
+        if (sig && sig.configured && sig.uploadUrl) {
+          const maxBytes = resourceType === "video" ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
+          if (file.size > maxBytes) {
+            throw new Error(
+              resourceType === "video"
+                ? "Video must be 50MB or smaller."
+                : "Image must be 10MB or smaller."
+            );
+          }
+          const fd = new FormData();
+          fd.append("file", file);
+          fd.append("api_key", sig.apiKey);
+          fd.append("timestamp", String(sig.timestamp));
+          fd.append("folder", sig.folder);
+          fd.append("signature", sig.signature);
+          const upRes = await fetch(sig.uploadUrl, { method: "POST", body: fd });
+          const upJson = await upRes.json().catch(() => ({}));
+          if (!upRes.ok || !upJson.secure_url) {
+            throw new Error(upJson.error?.message || "Cloudinary upload failed.");
+          }
+          return upJson.secure_url;
+        }
+      } catch (err) {
+        if (err && /must be \d+MB|Cloudinary upload failed/i.test(err.message)) {
+          throw err;
+        }
+      }
+    }
+    return onFallback();
+  }
+
   function isSafeWebOrLocalUrl(clean) {
     return (
       clean.startsWith("https://") ||
@@ -2401,25 +2440,42 @@
       });
     }
     if (el.custPaymentProofFile) {
-      el.custPaymentProofFile.addEventListener("change", (e) => {
+      el.custPaymentProofFile.addEventListener("change", async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          const img = new Image();
-          img.onload = () => {
-            const scale = Math.min(1, 750 / img.width);
-            const canvas = document.createElement("canvas");
-            canvas.width = Math.round(img.width * scale);
-            canvas.height = Math.round(img.height * scale);
-            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-            checkoutProofDataUrl = canvas.toDataURL("image/jpeg", 0.72);
-            renderProofPreview();
-            showToast("Payment screenshot attached");
-          };
-          img.src = reader.result;
-        };
-        reader.readAsDataURL(file);
+        const compressFallback = () =>
+          new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const img = new Image();
+              img.onload = () => {
+                const scale = Math.min(1, 750 / img.width);
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.round(img.width * scale);
+                canvas.height = Math.round(img.height * scale);
+                canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+                resolve(canvas.toDataURL("image/jpeg", 0.72));
+              };
+              img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+          });
+
+        try {
+          if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
+            showToast("Uploading payment screenshot...");
+          }
+          checkoutProofDataUrl = await uploadMediaWithFallback(
+            file,
+            "image",
+            () => window.BMAPI.getProofUploadSignature(),
+            compressFallback
+          );
+          renderProofPreview();
+          showToast("Payment screenshot attached");
+        } catch (err) {
+          showToast(err.message || "Could not attach screenshot");
+        }
       });
     }
 
@@ -2441,13 +2497,24 @@
 
     if (window.BMFirebase && window.BMFirebase.isAdminUser()) {
       try {
-        const data = await window.BMAPI.getAdminOverview();
+        const [data, freshCat] = await Promise.all([
+          window.BMAPI.getAdminOverview(),
+          window.BMAPI.getCatalog(true).catch(() => null)
+        ]);
         state.orders = data.orders || [];
         state.users = data.users || [];
         if (Array.isArray(data.promoCodes)) state.promoCodes = data.promoCodes;
         if (data.shipping) {
           state.shippingSettings = data.shipping;
           saveToStorage(STORAGE_KEYS.SHIPPING, data.shipping);
+        }
+        if (typeof data.cloudinaryConfigured === "boolean" && window.BMAPI.setCloudinaryReady) {
+          window.BMAPI.setCloudinaryReady(data.cloudinaryConfigured);
+        }
+        if (freshCat && freshCat.products?.length) {
+          state.products = freshCat.products;
+          saveToStorage(STORAGE_KEYS.PRODUCTS, freshCat.products);
+          renderCatalog();
         }
       } catch (err) {
         console.warn("Admin backend fetch warning:", err.message);
@@ -2486,7 +2553,8 @@
       await window.BMAPI.checkHealth();
       if (window.BMAPI.isBackendDbReady()) {
         try {
-          const cat = await window.BMAPI.getCatalog();
+          const isAdmin = Boolean(window.BMFirebase && window.BMFirebase.isAdminUser());
+          const cat = await window.BMAPI.getCatalog(isAdmin);
           if (cat.products?.length) {
             state.products = cat.products;
             saveToStorage(STORAGE_KEYS.PRODUCTS, cat.products);
@@ -2638,6 +2706,8 @@
     sanitizeImageUrl,
     sanitizeMediaUrl,
     isSafeRasterDataUrl,
+    isSafeCloudinaryUrl,
+    uploadMediaWithFallback,
     sanitizePhone11,
     getPhoneVariants,
     formatPKR,

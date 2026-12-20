@@ -37,6 +37,7 @@
     adminResetPassBtn: document.getElementById("adminResetPassBtn"),
     adminLogoutBtn: document.getElementById("adminLogoutBtn"),
     firebaseStatusPill: document.getElementById("firebaseStatusPill"),
+    cloudinaryStatusPill: document.getElementById("cloudinaryStatusPill"),
     adminProdCount: document.getElementById("adminProdCount"),
     adminOrdersCount: document.getElementById("adminOrdersCount"),
     adminCustCount: document.getElementById("adminCustCount"),
@@ -335,6 +336,14 @@
         S.state.categories
           .map((c) => `<option value="${S.escapeHtml(c.name)}">${S.escapeHtml(c.name)}</option>`)
           .join("");
+    if (el.cloudinaryStatusPill) {
+      if (api && api.isCloudinaryReady && api.isCloudinaryReady()) {
+        el.cloudinaryStatusPill.className = "status-pill delivered";
+        el.cloudinaryStatusPill.textContent = "Cloudinary CDN Connected";
+      } else {
+        el.cloudinaryStatusPill.className = "status-pill";
+        el.cloudinaryStatusPill.textContent = "Media: DB Mode (Cloudinary Optional)";
+      }
     }
   }
 
@@ -472,7 +481,10 @@
           : `<span class="status-pill cancelled">⚠ ${check.expectedTotal !== null ? "Expected " + S.formatPKR(check.expectedTotal) : "Unknown Item"}</span>`;
         const isPrepaid = o.payment && o.payment !== "Cash on Delivery (COD)";
         const safeProofImg =
-          o.paymentProofImage && (!S.isSafeRasterDataUrl || S.isSafeRasterDataUrl(o.paymentProofImage))
+          o.paymentProofImage &&
+          (!S.isSafeRasterDataUrl ||
+            S.isSafeRasterDataUrl(o.paymentProofImage) ||
+            (S.isSafeCloudinaryUrl && S.isSafeCloudinaryUrl(o.paymentProofImage)))
             ? o.paymentProofImage
             : null;
         const proofBadge = isPrepaid
@@ -577,6 +589,15 @@
     } else {
       el.firebaseStatusPill.className = "status-pill cancelled";
       el.firebaseStatusPill.textContent = "Backend Offline";
+    }
+    if (el.cloudinaryStatusPill) {
+      if (api && api.isCloudinaryReady && api.isCloudinaryReady()) {
+        el.cloudinaryStatusPill.className = "status-pill delivered";
+        el.cloudinaryStatusPill.textContent = "Cloudinary CDN Connected";
+      } else {
+        el.cloudinaryStatusPill.className = "status-pill";
+        el.cloudinaryStatusPill.textContent = "Media: DB Mode (Cloudinary Optional)";
+      }
     }
   }
 
@@ -755,6 +776,14 @@
       S.showToast(toastMsg);
     } catch (err) {
       S.showToast(err.message || "Failed to update promo codes");
+    if (el.cloudinaryStatusPill) {
+      if (api && api.isCloudinaryReady && api.isCloudinaryReady()) {
+        el.cloudinaryStatusPill.className = "status-pill delivered";
+        el.cloudinaryStatusPill.textContent = "Cloudinary CDN Connected";
+      } else {
+        el.cloudinaryStatusPill.className = "status-pill";
+        el.cloudinaryStatusPill.textContent = "Media: DB Mode (Cloudinary Optional)";
+      }
     }
   }
 
@@ -806,6 +835,14 @@
       S.showToast(toastMsg);
     } catch (err) {
       S.showToast(err.message || "Failed to update top announcement bar");
+    if (el.cloudinaryStatusPill) {
+      if (api && api.isCloudinaryReady && api.isCloudinaryReady()) {
+        el.cloudinaryStatusPill.className = "status-pill delivered";
+        el.cloudinaryStatusPill.textContent = "Cloudinary CDN Connected";
+      } else {
+        el.cloudinaryStatusPill.className = "status-pill";
+        el.cloudinaryStatusPill.textContent = "Media: DB Mode (Cloudinary Optional)";
+      }
     }
   }
 
@@ -858,6 +895,14 @@
       S.showToast(toastMsg);
     } catch (err) {
       S.showToast(err.message || "Failed to update product page tabs");
+    if (el.cloudinaryStatusPill) {
+      if (api && api.isCloudinaryReady && api.isCloudinaryReady()) {
+        el.cloudinaryStatusPill.className = "status-pill delivered";
+        el.cloudinaryStatusPill.textContent = "Cloudinary CDN Connected";
+      } else {
+        el.cloudinaryStatusPill.className = "status-pill";
+        el.cloudinaryStatusPill.textContent = "Media: DB Mode (Cloudinary Optional)";
+      }
     }
   }
 
@@ -1245,14 +1290,29 @@
       btn.addEventListener("click", () => switchAdminTab(btn.dataset.jumpAdminTab));
     });
 
-    // Admin Product Form & Inventory (compress image so it fits cleanly in Firestore)
-    el.prodImageFile.addEventListener("change", (e) => {
+    // Admin Product Form & Inventory (Cloudinary CDN when configured, Canvas compression fallback)
+    el.prodImageFile.addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      compressImageFile(file, 900, (dataUrl) => {
-        el.prodImageUrl.value = dataUrl;
-        S.showToast("Cover photo compressed & loaded");
-      });
+      try {
+        if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
+          S.showToast("Uploading cover photo to Cloudinary CDN...");
+        }
+        const url = await S.uploadMediaWithFallback(
+          file,
+          "image",
+          () => window.BMAPI.getAdminMediaSignature("image"),
+          () => new Promise((resolve) => compressImageFile(file, 900, resolve))
+        );
+        el.prodImageUrl.value = url;
+        S.showToast(
+          S.isSafeCloudinaryUrl && S.isSafeCloudinaryUrl(url)
+            ? "Cover photo uploaded to Cloudinary CDN!"
+            : "Cover photo compressed & loaded"
+        );
+      } catch (err) {
+        S.showToast(err.message || "Cover upload failed");
+      }
     });
 
     if (el.prodAddGalleryUrlBtn && el.prodGalleryUrlInput) {
@@ -1270,7 +1330,7 @@
     }
 
     if (el.prodGalleryFiles) {
-      el.prodGalleryFiles.addEventListener("change", (e) => {
+      el.prodGalleryFiles.addEventListener("change", async (e) => {
         const files = Array.from(e.target.files || []);
         if (!files.length) return;
         const available = Math.max(0, 5 - adminProductGallery.length);
@@ -1279,15 +1339,27 @@
           el.prodGalleryFiles.value = "";
           return;
         }
-        files.slice(0, available).forEach((file) => {
-          compressImageFile(file, 850, (dataUrl) => {
-            if (adminProductGallery.length < 5) {
-              adminProductGallery.push(dataUrl);
+        const picked = files.slice(0, available);
+        if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
+          S.showToast(`Uploading ${picked.length} angle photo(s) to Cloudinary CDN...`);
+        }
+        for (const file of picked) {
+          try {
+            const url = await S.uploadMediaWithFallback(
+              file,
+              "image",
+              () => window.BMAPI.getAdminMediaSignature("image"),
+              () => new Promise((resolve) => compressImageFile(file, 850, resolve))
+            );
+            if (adminProductGallery.length < 5 && url) {
+              adminProductGallery.push(url);
               renderAdminProdGallery();
             }
-          });
-        });
-        S.showToast(`Added ${Math.min(files.length, available)} angle photo(s)`);
+          } catch (err) {
+            S.showToast(err.message || "Angle photo upload failed");
+          }
+        }
+        S.showToast(`Added ${picked.length} angle photo(s)`);
         el.prodGalleryFiles.value = "";
       });
     }
@@ -1315,20 +1387,35 @@
     }
 
     if (el.prodVideoFile && el.prodVideoUrl) {
-      el.prodVideoFile.addEventListener("change", (e) => {
+      el.prodVideoFile.addEventListener("change", async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        if (file.size > 600 * 1024) {
-          S.showToast("Video over 600KB — paste an MP4 or YouTube URL instead.");
-          el.prodVideoFile.value = "";
-          return;
+        try {
+          if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
+            S.showToast("Uploading product video to Cloudinary CDN...");
+          }
+          const url = await S.uploadMediaWithFallback(
+            file,
+            "video",
+            () => window.BMAPI.getAdminMediaSignature("video"),
+            () =>
+              new Promise((resolve, reject) => {
+                if (file.size > 600 * 1024) {
+                  el.prodVideoFile.value = "";
+                  reject(new Error("Video over 600KB — configure Cloudinary or paste an MP4/YouTube URL."));
+                  return;
+                }
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(new Error("Could not read video file."));
+                reader.readAsDataURL(file);
+              })
+          );
+          el.prodVideoUrl.value = url;
+          S.showToast("Product video ready!");
+        } catch (err) {
+          S.showToast(err.message || "Video upload failed");
         }
-        const reader = new FileReader();
-        reader.onload = () => {
-          el.prodVideoUrl.value = reader.result;
-          S.showToast("Product video loaded");
-        };
-        reader.readAsDataURL(file);
       });
     }
 
@@ -1469,28 +1556,44 @@
     }
 
     if (el.heroSlideFile) {
-      el.heroSlideFile.addEventListener("change", (e) => {
+      el.heroSlideFile.addEventListener("change", async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        if (file.type.startsWith("video/")) {
-          if (file.size > 600 * 1024) {
-            S.showToast("Video is over 600KB — please paste an MP4 or YouTube URL instead.");
-            el.heroSlideFile.value = "";
-            return;
+        const isVideo = file.type.startsWith("video/");
+        try {
+          if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
+            S.showToast(`Uploading hero ${isVideo ? "video" : "picture"} to Cloudinary CDN...`);
           }
-          const reader = new FileReader();
-          reader.onload = () => {
-            el.heroSlideType.value = "video";
-            el.heroSlideUrl.value = reader.result;
-            S.showToast("Video loaded for hero banner");
-          };
-          reader.readAsDataURL(file);
-        } else {
-          compressImageFile(file, 1100, (dataUrl) => {
-            el.heroSlideType.value = "image";
-            el.heroSlideUrl.value = dataUrl;
-            S.showToast("Picture compressed & loaded for hero banner");
-          });
+          const url = await S.uploadMediaWithFallback(
+            file,
+            isVideo ? "video" : "image",
+            () => window.BMAPI.getAdminMediaSignature(isVideo ? "video" : "image"),
+            () =>
+              new Promise((resolve, reject) => {
+                if (isVideo) {
+                  if (file.size > 600 * 1024) {
+                    el.heroSlideFile.value = "";
+                    reject(new Error("Video over 600KB — configure Cloudinary or paste an MP4/YouTube URL."));
+                    return;
+                  }
+                  const reader = new FileReader();
+                  reader.onload = () => resolve(reader.result);
+                  reader.onerror = () => reject(new Error("Could not read video file."));
+                  reader.readAsDataURL(file);
+                } else {
+                  compressImageFile(file, 1100, resolve);
+                }
+              })
+          );
+          el.heroSlideType.value = isVideo ? "video" : "image";
+          el.heroSlideUrl.value = url;
+          S.showToast(
+            S.isSafeCloudinaryUrl && S.isSafeCloudinaryUrl(url)
+              ? `Hero ${isVideo ? "video" : "picture"} uploaded to Cloudinary CDN!`
+              : `Hero ${isVideo ? "video" : "picture"} loaded`
+          );
+        } catch (err) {
+          S.showToast(err.message || "Hero media upload failed");
         }
       });
     }

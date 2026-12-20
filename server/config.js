@@ -108,6 +108,10 @@ function isSafeRasterDataUrl(clean) {
   );
 }
 
+function isSafeCloudinaryImageUrl(clean) {
+  return clean.startsWith("https://res.cloudinary.com/") && clean.length <= 500;
+}
+
 function isSafeHttpsOrLocalUrl(clean) {
   return (
     clean.startsWith("https://") ||
@@ -189,6 +193,7 @@ module.exports = {
   DEFAULT_PRODUCT_INFO_SECTIONS,
   DEFAULT_PAYMENT_ACCOUNTS,
   isSafeRasterDataUrl,
+  isSafeCloudinaryImageUrl,
   sanitizeImageUrl,
   sanitizeMediaUrl,
   slugId,

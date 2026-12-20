@@ -13,7 +13,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261220k" />
+  <link rel="stylesheet" href="/styles.css?v=20261220l" />
 </head>
 
 <body>
@@ -474,6 +474,7 @@
           </div>
           <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
             <span class="status-pill" id="firebaseStatusPill">Checking DB...</span>
+            <span class="status-pill" id="cloudinaryStatusPill">Checking Media CDN...</span>
             <button class="btn btn-outline btn-sm" data-back-store>← Back to Storefront</button>
           </div>
         </div>
@@ -654,7 +655,7 @@
                       </div>
                     </div>
                     <div class="form-field">
-                      <label for="prodVideoFile">Or Upload Short Video Clip (&le; 600KB MP4)</label>
+                      <label for="prodVideoFile">Or Upload Video (MP4/WebM — up to 50MB via Cloudinary CDN, or &le; 600KB)</label>
                       <input type="file" id="prodVideoFile" accept="video/mp4,video/webm,video/quicktime" />
                     </div>
                   </div>
@@ -748,7 +749,7 @@
                       <input type="text" id="heroSlideUrl" required placeholder="https://... (image, .mp4, or YouTube link)" />
                     </div>
                     <div class="form-field">
-                      <label for="heroSlideFile">Or Upload Picture / Small Video (&le; 600KB)</label>
+                      <label for="heroSlideFile">Or Upload Picture / Video (up to 50MB via Cloudinary CDN, or &le; 600KB)</label>
                       <input type="file" id="heroSlideFile" accept="image/*,video/mp4,video/webm,video/quicktime" />
                     </div>
                   </div>
@@ -1205,12 +1206,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script src="/data.js?v=20261220k"></script>
-  <script src="/firebase-config.js?v=20261220k"></script>
-  <script src="/firebase-service.js?v=20261220k"></script>
-  <script src="/api-client.js?v=20261220k"></script>
-  <script src="/app.js?v=20261220k"></script>
-  <script src="/dashboards.js?v=20261220k"></script>
+  <script src="/data.js?v=20261220l"></script>
+  <script src="/firebase-config.js?v=20261220l"></script>
+  <script src="/firebase-service.js?v=20261220l"></script>
+  <script src="/api-client.js?v=20261220l"></script>
+  <script src="/app.js?v=20261220l"></script>
+  <script src="/dashboards.js?v=20261220l"></script>
 </body>
 
 </html>

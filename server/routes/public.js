@@ -12,6 +12,7 @@ const {
   DEFAULT_PRODUCT_INFO_SECTIONS,
   DEFAULT_PAYMENT_ACCOUNTS,
   isSafeRasterDataUrl,
+  isSafeCloudinaryImageUrl,
   normalizePhone,
   normalizePhone11,
   getPhoneVariants,
@@ -29,6 +30,7 @@ const {
 } = require("../firebaseAdmin");
 const { calculateOrderQuote, getStorePricingSettings } = require("../pricing");
 const { isEmailAlertConfigured, sendOrderAlertEmail } = require("../notifications");
+const { isCloudinaryConfigured, signCloudinaryUpload } = require("../cloudinary");
 
 const router = express.Router();
 
@@ -121,6 +123,7 @@ router.get("/health", (req, res) => {
     ok: true,
     firebaseAdminReady: isReady(),
     emailAlertConfigured: isEmailAlertConfigured(),
+    cloudinaryConfigured: isCloudinaryConfigured(),
     error: isReady() ? null : getInitError()
   });
 });
@@ -179,6 +182,13 @@ router.get("/catalog", requireBackendReady, async (req, res, next) => {
       instructions: String(rawPay.instructions || DEFAULT_PAYMENT_ACCOUNTS.instructions).trim()
     };
 
+    if (req.query.fresh === "1" || req.headers.authorization) {
+      res.set("Cache-Control", "private, no-store");
+    } else {
+      // Cache public catalog on Vercel Edge CDN for 60s to drastically cut Firestore daily reads
+      res.set("Cache-Control", "public, max-age=15, s-maxage=60, stale-while-revalidate=120");
+    }
+
     res.json({
       products: prodSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       brands: brandSnap.docs.map((d) => d.data()),
@@ -213,6 +223,11 @@ router.post("/cart/quote", quoteLimiter, requireBackendReady, async (req, res, n
 // Issue short-lived anti-bot checkout session token
 router.get("/orders/checkout-token", quoteLimiter, requireBackendReady, (req, res) => {
   res.json({ checkoutToken: issueCheckoutToken() });
+});
+
+// Issue signed Cloudinary upload signature for customer payment proof screenshots (optional)
+router.post("/orders/proof-signature", quoteLimiter, requireBackendReady, (req, res) => {
+  res.json(signCloudinaryUpload({ folder: "bm-collection/receipts", resourceType: "image" }));
 });
 
 // Secure server-side order creation
@@ -288,7 +303,10 @@ router.post("/orders", orderLimiter, requireBackendReady, optionalAuth, async (r
     const cleanTxnId = isPrepaid ? String(paymentTxnId || "").trim().slice(0, 60) : "";
     const rawProof = isPrepaid ? String(paymentProofImage || "").trim() : "";
     const cleanProofImage =
-      rawProof && isSafeRasterDataUrl(rawProof) && rawProof.length <= 450000 ? rawProof : null;
+      rawProof &&
+      ((isSafeRasterDataUrl(rawProof) && rawProof.length <= 450000) || isSafeCloudinaryImageUrl(rawProof))
+        ? rawProof
+        : null;
 
     if (rawProof && !cleanProofImage) {
       return res.status(400).json({ error: "Payment screenshot is too large or invalid. Please upload a smaller image or share via WhatsApp." });
