@@ -283,6 +283,8 @@
     paymentAccounts: loadFromStorage(STORAGE_KEYS.PAYMENT_ACCOUNTS, DEFAULT_PAYMENT_ACCOUNTS),
     gridCols: loadFromStorage(STORAGE_KEYS.GRID_COLS, null),
     promoCodes: [],
+    ratingSummary: {},
+    reviews: [],
     cart: loadFromStorage(STORAGE_KEYS.CART, []),
     wishlist: loadFromStorage(STORAGE_KEYS.WISHLIST, []),
     orders: isCloudMode() ? [] : loadFromStorage(STORAGE_KEYS.ORDERS, []),
@@ -409,6 +411,22 @@
     trackOrderPhone: document.getElementById("trackOrderPhone"),
     trackOrderResult: document.getElementById("trackOrderResult"),
 
+    reviewModal: document.getElementById("reviewModal"),
+    closeReviewModalBtn: document.getElementById("closeReviewModalBtn"),
+    reviewProductHeading: document.getElementById("reviewProductHeading"),
+    reviewForm: document.getElementById("reviewForm"),
+    reviewStarPicker: document.getElementById("reviewStarPicker"),
+    reviewStarLabel: document.getElementById("reviewStarLabel"),
+    reviewCommentInput: document.getElementById("reviewCommentInput"),
+    reviewPhotoFiles: document.getElementById("reviewPhotoFiles"),
+    reviewPhotosPreview: document.getElementById("reviewPhotosPreview"),
+    submitReviewBtn: document.getElementById("submitReviewBtn"),
+
+    photoLightboxModal: document.getElementById("photoLightboxModal"),
+    closeLightboxBtn: document.getElementById("closeLightboxBtn"),
+    lightboxImg: document.getElementById("lightboxImg"),
+    lightboxCaption: document.getElementById("lightboxCaption"),
+
     toastContainer: document.getElementById("toastContainer")
   };
 
@@ -466,7 +484,8 @@
     products: "/admin/products",
     orders: "/admin/orders",
     brandsCats: "/admin/brands",
-    customers: "/admin/customers"
+    customers: "/admin/customers",
+    reviews: "/admin/reviews"
   };
 
   const USER_TAB_LABELS = {
@@ -481,7 +500,8 @@
     products: "Admin Inventory",
     orders: "Admin Orders",
     brandsCats: "Admin Brands & Categories",
-    customers: "Admin Customers"
+    customers: "Admin Customers",
+    reviews: "Admin Customer Reviews"
   };
 
   function slugify(value) {
@@ -1011,6 +1031,11 @@
               ? `${uniqueImgs.length} Angles`
               : "";
 
+        const rStat = state.ratingSummary && state.ratingSummary[p.id];
+        const ratingLine = rStat && rStat.count
+          ? `<div class="product-rating-line">★ ${escapeHtml(String(rStat.avg))} <span>(${rStat.count})</span></div>`
+          : "";
+
         return `
           <article class="product-card" data-id="${escapeHtml(p.id)}">
             <div class="product-media" data-action="quickview" data-id="${escapeHtml(p.id)}">
@@ -1028,6 +1053,7 @@
             <div class="product-body">
               <span class="product-cat-line">${escapeHtml(p.category)}</span>
               <h3 class="product-title" data-action="quickview" data-id="${escapeHtml(p.id)}">${escapeHtml(p.title)}</h3>
+              ${ratingLine}
               <p class="product-sub">${escapeHtml(p.subtitle)}</p>
               <div class="product-price-row">
                 <span class="price-now">${formatPKR(p.price)}</span>
@@ -1501,6 +1527,10 @@
             : ""}
         </div>
       </div>
+
+      <section class="pdp-reviews-section" id="pdpReviewsSection">
+        <p class="muted-small">Loading verified buyer reviews...</p>
+      </section>
     `;
 
     const stage = document.getElementById("pdpStage");
@@ -1768,7 +1798,196 @@
       pdpWishBtn.textContent = nowSaved ? "♥ Saved in Wishlist" : "♡ Save to Wishlist";
     });
 
+    loadAndRenderProductReviews(p.id);
     showView("product", { sync });
+  }
+
+  function renderStarsText(rating) {
+    const r = Math.max(1, Math.min(5, Math.round(Number(rating) || 5)));
+    return "★".repeat(r) + "☆".repeat(5 - r);
+  }
+
+  function openPhotoLightbox(url, caption = "") {
+    if (!el.photoLightboxModal || !el.lightboxImg) return;
+    el.lightboxImg.src = sanitizeImageUrl(url);
+    if (el.lightboxCaption) el.lightboxCaption.textContent = caption;
+    openOverlay(el.photoLightboxModal, null, false);
+  }
+
+  async function loadAndRenderProductReviews(productId, fresh = false) {
+    const sec = document.getElementById("pdpReviewsSection");
+    if (!sec) return;
+    if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+      sec.innerHTML = `
+        <div class="pdp-reviews-head">
+          <div>
+            <span class="eyebrow">Verified Buyers</span>
+            <h2>Customer Reviews &amp; Photos</h2>
+          </div>
+        </div>
+        <p class="muted-small">No verified buyer reviews yet. Be the first to review after delivery!</p>
+      `;
+      return;
+    }
+
+    try {
+      const data = await window.BMAPI.getProductReviews(productId, fresh);
+      const reviews = Array.isArray(data.reviews) ? data.reviews : [];
+      const count = Number(data.count || reviews.length || 0);
+      const average = Number(data.average || 0);
+
+      if (count > 0) {
+        state.ratingSummary[productId] = { avg: average, count };
+      }
+
+      if (!count) {
+        sec.innerHTML = `
+          <div class="pdp-reviews-head">
+            <div>
+              <span class="eyebrow">Verified Buyers</span>
+              <h2>Customer Reviews &amp; Photos</h2>
+            </div>
+          </div>
+          <p class="muted-small">No reviews yet. Customers can upload real parcel photos and rate this item from <strong>My Orders</strong> or <strong>Track Order</strong> once delivered.</p>
+        `;
+        return;
+      }
+
+      const dist = [5, 4, 3, 2, 1].map((star) => {
+        const n = reviews.filter((r) => Math.round(r.rating) === star).length;
+        return { star, n, pct: Math.round((n / count) * 100) };
+      });
+      const allPhotos = reviews.flatMap((r) =>
+        (Array.isArray(r.photos) ? r.photos : []).map((url) => ({
+          url,
+          caption: `${r.customerName}${r.city ? " • " + r.city : ""} (${r.rating}★)`
+        }))
+      );
+
+      sec.innerHTML = `
+        <div class="pdp-reviews-head">
+          <div class="pdp-rating-overview">
+            <div class="pdp-rating-big">
+              <span class="eyebrow">Verified Buyers</span>
+              <strong>${escapeHtml(average.toFixed(1))} ★</strong>
+              <span class="muted-small">Based on ${count} ${count === 1 ? "review" : "reviews"}</span>
+            </div>
+            <div class="pdp-rating-bars">
+              ${dist
+                .map(
+                  (d) => `
+                  <div class="pdp-rbar-row">
+                    <span>${d.star} ★</span>
+                    <div class="pdp-rbar-track"><div class="pdp-rbar-fill" style="width:${d.pct}%"></div></div>
+                    <span>${d.n}</span>
+                  </div>
+                `
+                )
+                .join("")}
+            </div>
+          </div>
+        </div>
+
+        ${allPhotos.length
+          ? `<div class="pdp-cust-photos-strip">
+               ${allPhotos
+                 .map(
+                   (ph) => `
+                   <button type="button" class="pdp-cust-photo-tile" data-lightbox-url="${escapeHtml(ph.url)}" data-lightbox-cap="${escapeHtml(ph.caption)}" aria-label="View customer photo">
+                     <img src="${escapeHtml(sanitizeImageUrl(ph.url))}" alt="${escapeHtml(ph.caption)}" loading="lazy" />
+                   </button>
+                 `
+                 )
+                 .join("")}
+             </div>`
+          : ""}
+
+        <div class="pdp-reviews-grid">
+          ${reviews
+            .map((r) => {
+              const photos = Array.isArray(r.photos) ? r.photos : [];
+              return `
+                <article class="pdp-review-card">
+                  <div class="pdp-review-top">
+                    <div>
+                      <strong>${escapeHtml(r.customerName)}</strong>
+                      <div class="muted-small">${escapeHtml(r.city || "Pakistan")}${r.date ? " • " + escapeHtml(r.date) : ""}</div>
+                    </div>
+                    <span class="pdp-review-verified">✓ Verified Buyer</span>
+                  </div>
+                  <div class="pdp-rating-stars" aria-label="${r.rating} out of 5 stars">${renderStarsText(r.rating)}</div>
+                  <p class="pdp-review-comment">${escapeHtml(r.comment)}</p>
+                  ${photos.length
+                    ? `<div class="pdp-review-photos">
+                         ${photos
+                           .map(
+                             (ph) => `
+                             <button type="button" data-lightbox-url="${escapeHtml(ph)}" data-lightbox-cap="${escapeHtml(r.customerName)} (${r.rating}★)">
+                               <img src="${escapeHtml(sanitizeImageUrl(ph))}" alt="Buyer parcel photo" loading="lazy" />
+                             </button>
+                           `
+                           )
+                           .join("")}
+                       </div>`
+                    : ""}
+                </article>
+              `;
+            })
+            .join("")}
+        </div>
+      `;
+
+      sec.querySelectorAll("[data-lightbox-url]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openPhotoLightbox(btn.dataset.lightboxUrl, btn.dataset.lightboxCap || "");
+        });
+      });
+    } catch {
+      sec.innerHTML = `<p class="muted-small">Could not load customer reviews right now.</p>`;
+    }
+  }
+
+  let activeReviewCtx = null;
+  let reviewSelectedStars = 5;
+  let reviewPhotosList = [];
+
+  function renderReviewStarPicker() {
+    if (!el.reviewStarPicker) return;
+    el.reviewStarPicker.querySelectorAll("[data-star]").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.star) <= reviewSelectedStars);
+    });
+    if (el.reviewStarLabel) {
+      el.reviewStarLabel.textContent = `${reviewSelectedStars} / 5 Stars`;
+    }
+  }
+
+  function renderReviewPhotosPreview() {
+    if (!el.reviewPhotosPreview) return;
+    el.reviewPhotosPreview.innerHTML = reviewPhotosList
+      .map(
+        (url, idx) => `
+          <div class="review-photo-chip">
+            <img src="${escapeHtml(sanitizeImageUrl(url))}" alt="Review upload ${idx + 1}" />
+            <button type="button" data-rev-photo-del="${idx}" aria-label="Remove photo">✕</button>
+          </div>
+        `
+      )
+      .join("");
+  }
+
+  function openReviewModal({ orderId, productId, productTitle, phone = "", onSubmitted = null }) {
+    if (!el.reviewModal) return;
+    activeReviewCtx = { orderId, productId, productTitle, phone, onSubmitted };
+    reviewSelectedStars = 5;
+    reviewPhotosList = [];
+    if (el.reviewProductHeading) {
+      el.reviewProductHeading.textContent = `${productTitle} (Order ${orderId})`;
+    }
+    if (el.reviewCommentInput) el.reviewCommentInput.value = "";
+    if (el.reviewPhotoFiles) el.reviewPhotoFiles.value = "";
+    renderReviewStarPicker();
+    renderReviewPhotosPreview();
+    openOverlay(el.reviewModal, null, false);
   }
 
   // ========================================================================
@@ -2076,6 +2295,9 @@
     }
 
     const statusClass = order.status.toLowerCase().split(" ")[0];
+    const reviewedSet = new Set(Array.isArray(order.reviewedProductIds) ? order.reviewedProductIds : []);
+    const canReview = order.status === "Delivered" && Array.isArray(order.items) && order.items.length;
+
     el.trackOrderResult.innerHTML = `
       <div class="checkout-summary-box">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
@@ -2087,8 +2309,34 @@
           <div>Payment: ${escapeHtml(order.payment)} • Total: <strong>${formatPKR(order.total)}</strong></div>
           <div>Placed on: ${escapeHtml(order.date)}</div>
         </div>
+        ${canReview
+          ? `<div class="order-review-items">
+               ${order.items
+                 .map((item) =>
+                   reviewedSet.has(item.id)
+                     ? `<span class="status-pill delivered">✓ Reviewed: ${escapeHtml(item.title)}</span>`
+                     : `<button type="button" class="btn btn-outline btn-sm" data-track-rev-id="${escapeHtml(item.id)}" data-track-rev-title="${escapeHtml(item.title)}">★ Rate &amp; Photo: ${escapeHtml(item.title)}</button>`
+                 )
+                 .join("")}
+             </div>`
+          : ""}
       </div>
     `;
+
+    el.trackOrderResult.querySelectorAll("[data-track-rev-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openReviewModal({
+          orderId: order.orderId,
+          productId: btn.dataset.trackRevId,
+          productTitle: btn.dataset.trackRevTitle,
+          phone,
+          onSubmitted: () => {
+            if (!Array.isArray(order.reviewedProductIds)) order.reviewedProductIds = [];
+            order.reviewedProductIds.push(btn.dataset.trackRevId);
+          }
+        });
+      });
+    });
   }
 
   // ========================================================================
@@ -2100,6 +2348,8 @@
     el.wishlistDrawer.classList.add("hidden");
     el.checkoutModal.classList.add("hidden");
     el.trackOrderModal.classList.add("hidden");
+    if (el.reviewModal) el.reviewModal.classList.add("hidden");
+    if (el.photoLightboxModal) el.photoLightboxModal.classList.add("hidden");
     document.body.style.overflow = "";
     state.activeOverlay = null;
     if (state.activeView !== "product") {
@@ -2411,6 +2661,123 @@
     el.closeCheckoutBtn.addEventListener("click", () => closeAllOverlays());
     el.checkoutForm.addEventListener("submit", handlePlaceOrder);
 
+    if (el.closeReviewModalBtn) {
+      el.closeReviewModalBtn.addEventListener("click", () => closeAllOverlays());
+    }
+    if (el.closeLightboxBtn) {
+      el.closeLightboxBtn.addEventListener("click", () => closeAllOverlays());
+    }
+    if (el.reviewStarPicker) {
+      el.reviewStarPicker.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-star]");
+        if (!btn) return;
+        reviewSelectedStars = Number(btn.dataset.star) || 5;
+        renderReviewStarPicker();
+      });
+    }
+    if (el.reviewPhotosPreview) {
+      el.reviewPhotosPreview.addEventListener("click", (e) => {
+        const del = e.target.closest("[data-rev-photo-del]");
+        if (!del) return;
+        reviewPhotosList.splice(Number(del.dataset.revPhotoDel), 1);
+        renderReviewPhotosPreview();
+      });
+    }
+    if (el.reviewPhotoFiles) {
+      el.reviewPhotoFiles.addEventListener("change", async (e) => {
+        const files = Array.from(e.target.files || []);
+        if (!files.length) return;
+        const available = Math.max(0, 3 - reviewPhotosList.length);
+        if (!available) {
+          showToast("Maximum 3 photos allowed per review.");
+          el.reviewPhotoFiles.value = "";
+          return;
+        }
+        const picked = files.slice(0, available);
+        if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
+          showToast(`Uploading ${picked.length} review photo(s)...`);
+        }
+        for (const file of picked) {
+          try {
+            const url = await uploadMediaWithFallback(
+              file,
+              "image",
+              () => window.BMAPI.getReviewPhotoSignature(),
+              () =>
+                new Promise((resolve) => {
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    const img = new Image();
+                    img.onload = () => {
+                      const scale = Math.min(1, 800 / img.width);
+                      const canvas = document.createElement("canvas");
+                      canvas.width = Math.round(img.width * scale);
+                      canvas.height = Math.round(img.height * scale);
+                      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+                      resolve(canvas.toDataURL("image/jpeg", 0.72));
+                    };
+                    img.src = reader.result;
+                  };
+                  reader.readAsDataURL(file);
+                })
+            );
+            if (url && reviewPhotosList.length < 3) {
+              reviewPhotosList.push(url);
+              renderReviewPhotosPreview();
+            }
+          } catch (err) {
+            showToast(err.message || "Could not upload review photo");
+          }
+        }
+        el.reviewPhotoFiles.value = "";
+      });
+    }
+    if (el.reviewForm) {
+      el.reviewForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!activeReviewCtx) return;
+        const comment = el.reviewCommentInput.value.trim();
+        if (comment.length < 4) {
+          showToast("Please write at least 4 characters for your review.");
+          return;
+        }
+        if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+          showToast("Backend server is required to submit reviews.");
+          return;
+        }
+        const origText = el.submitReviewBtn.textContent;
+        el.submitReviewBtn.disabled = true;
+        el.submitReviewBtn.textContent = "Submitting...";
+        try {
+          const { orderId, productId, phone, onSubmitted } = activeReviewCtx;
+          await window.BMAPI.submitReview({
+            orderId,
+            productId,
+            phone,
+            rating: reviewSelectedStars,
+            comment,
+            photos: reviewPhotosList
+          });
+          const cur = state.ratingSummary[productId] || { avg: 0, count: 0 };
+          const nextCount = cur.count + 1;
+          const nextAvg = Number((((cur.avg * cur.count) + reviewSelectedStars) / nextCount).toFixed(1));
+          state.ratingSummary[productId] = { avg: nextAvg, count: nextCount };
+          renderCatalog();
+          if (state.activeView === "product" && state.quickViewProductId === productId) {
+            loadAndRenderProductReviews(productId, true);
+          }
+          if (typeof onSubmitted === "function") onSubmitted();
+          closeAllOverlays(false);
+          showToast("Thank you! Your verified review & photo are now live.");
+        } catch (err) {
+          showToast(err.message || "Could not submit review");
+        } finally {
+          el.submitReviewBtn.disabled = false;
+          el.submitReviewBtn.textContent = origText;
+        }
+      });
+    }
+
     ["regPhone", "profPhone", "payJazzNumber", "payEasyNumber", "custPhone", "trackOrderPhone"].forEach((id) => {
       const input = document.getElementById(id);
       if (!input) return;
@@ -2503,6 +2870,7 @@
         ]);
         state.orders = data.orders || [];
         state.users = data.users || [];
+        state.reviews = Array.isArray(data.reviews) ? data.reviews : [];
         if (Array.isArray(data.promoCodes)) state.promoCodes = data.promoCodes;
         if (data.shipping) {
           state.shippingSettings = data.shipping;
@@ -2589,6 +2957,9 @@
           if (cat.paymentAccounts) {
             state.paymentAccounts = cat.paymentAccounts;
             saveToStorage(STORAGE_KEYS.PAYMENT_ACCOUNTS, cat.paymentAccounts);
+          }
+          if (cat.ratingSummary && typeof cat.ratingSummary === "object") {
+            state.ratingSummary = cat.ratingSummary;
           }
           renderBrands();
           renderCategories();
@@ -2725,6 +3096,8 @@
     renderCategories,
     renderCatalog,
     renderWishlist,
+    openReviewModal,
+    openPhotoLightbox,
     refreshActiveProductView: () => {
       if (state.activeView === "product" && state.quickViewProductId) {
         openQuickView(state.quickViewProductId, false);

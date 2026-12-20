@@ -18,6 +18,10 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+    match /reviews/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
 
     // Orders, customer PII, storefront settings (promo codes / payment accounts), and rate-limit buckets:
     // Strictly backend Admin SDK only (blocked from direct browser Firestore access)

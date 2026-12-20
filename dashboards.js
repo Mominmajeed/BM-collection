@@ -41,6 +41,7 @@
     adminProdCount: document.getElementById("adminProdCount"),
     adminOrdersCount: document.getElementById("adminOrdersCount"),
     adminCustCount: document.getElementById("adminCustCount"),
+    adminReviewsCount: document.getElementById("adminReviewsCount"),
     aKpiRevenue: document.getElementById("aKpiRevenue"),
     aKpiOrders: document.getElementById("aKpiOrders"),
     aKpiProducts: document.getElementById("aKpiProducts"),
@@ -87,6 +88,7 @@
     newCategoryName: document.getElementById("newCategoryName"),
     adminCategoriesCloud: document.getElementById("adminCategoriesCloud"),
     adminCustomersList: document.getElementById("adminCustomersList"),
+    adminReviewsList: document.getElementById("adminReviewsList"),
     announcementForm: document.getElementById("announcementForm"),
     editingAnnouncementIdx: document.getElementById("editingAnnouncementIdx"),
     announcementLineInput: document.getElementById("announcementLineInput"),
@@ -188,6 +190,8 @@
       .map((o) => {
         const cls = getStatusClass(o.status);
         const itemsText = o.items.map((i) => `${i.brand} ${i.title} (${i.size}) ×${i.qty}`).join(", ");
+        const reviewedSet = new Set(Array.isArray(o.reviewedProductIds) ? o.reviewedProductIds : []);
+        const canReview = o.status === "Delivered" && Array.isArray(o.items) && o.items.length;
         return `
           <div class="order-row">
             <div style="flex:1 1 200px; min-width:0; overflow-wrap:anywhere;">
@@ -200,6 +204,17 @@
                 ${S.escapeHtml(o.date)} • ${S.escapeHtml(o.payment)} • ${S.escapeHtml(o.city)}
                 ${o.paymentTxnId ? ` • <strong>TID:</strong> ${S.escapeHtml(o.paymentTxnId)}` : ""}
               </div>
+              ${canReview
+                ? `<div class="order-review-items">
+                     ${o.items
+                       .map((item) =>
+                         reviewedSet.has(item.id)
+                           ? `<span class="status-pill delivered">✓ Reviewed: ${S.escapeHtml(item.title)}</span>`
+                           : `<button type="button" class="btn btn-outline btn-sm" data-user-rev-order="${S.escapeHtml(o.orderId)}" data-user-rev-prod="${S.escapeHtml(item.id)}" data-user-rev-title="${S.escapeHtml(item.title)}">★ Rate &amp; Upload Photo: ${S.escapeHtml(item.title)}</button>`
+                       )
+                       .join("")}
+                   </div>`
+                : ""}
             </div>
             <div style="text-align:right;">
               <strong style="color:var(--bg-emerald); display:block;">${S.formatPKR(o.total)}</strong>
@@ -607,6 +622,9 @@
     el.adminProdCount.textContent = S.state.products.length;
     el.adminOrdersCount.textContent = S.state.orders.length;
     el.adminCustCount.textContent = S.state.users.length;
+    if (el.adminReviewsCount) {
+      el.adminReviewsCount.textContent = Array.isArray(S.state.reviews) ? S.state.reviews.length : 0;
+    }
 
     el.aKpiRevenue.textContent = S.formatPKR(totalRevenue);
     el.aKpiOrders.textContent = S.state.orders.length;
@@ -618,6 +636,7 @@
     renderAdminInventory();
     renderAdminOrders();
     renderAdminCustomers();
+    renderAdminReviews();
 
     el.adminBrandsCloud.innerHTML = S.state.brands
       .map(
@@ -637,6 +656,52 @@
     renderAdminGlobalProdSections();
     renderAdminPromoAndShipping();
     renderAdminHeroSlides();
+  }
+
+  function renderAdminReviews() {
+    if (!el.adminReviewsList) return;
+    const list = Array.isArray(S.state.reviews) ? S.state.reviews : [];
+    if (!list.length) {
+      el.adminReviewsList.innerHTML = `<p class="muted-small" style="margin:0;">No customer reviews submitted yet. Reviews appear here after delivered buyers submit ratings &amp; photos.</p>`;
+      return;
+    }
+    el.adminReviewsList.innerHTML = `<div class="admin-orders-list">` + list
+      .map((r) => {
+        const stars = "★".repeat(Math.max(1, Math.min(5, Number(r.rating) || 5)));
+        const photos = Array.isArray(r.photos) ? r.photos : [];
+        return `
+          <div class="order-row">
+            <div style="flex:1 1 220px; min-width:0; overflow-wrap:anywhere;">
+              <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                <strong>${S.escapeHtml(r.productTitle || r.productId)}</strong>
+                <span class="status-pill delivered">${stars} (${Number(r.rating || 5)}/5)</span>
+                <span class="muted-small">${S.escapeHtml(r.orderId)}</span>
+              </div>
+              <div style="font-size:0.8rem; color:var(--ink-secondary); margin-top:0.2rem;">
+                By <strong>${S.escapeHtml(r.customerName)}</strong> (${S.escapeHtml(r.city || "Pakistan")}) • ${S.escapeHtml(r.date || "")}
+              </div>
+              <p style="font-size:0.84rem; margin:0.35rem 0 0; color:var(--ink-primary);">${S.escapeHtml(r.comment)}</p>
+              ${photos.length
+                ? `<div class="pdp-review-photos" style="margin-top:0.45rem;">
+                     ${photos
+                       .map(
+                         (ph) => `
+                         <button type="button" data-admin-rev-img="${S.escapeHtml(ph)}" data-admin-rev-cap="${S.escapeHtml(r.customerName)} — ${S.escapeHtml(r.productTitle || "")}">
+                           <img src="${S.escapeHtml(S.sanitizeImageUrl(ph))}" alt="Review photo" />
+                         </button>
+                       `
+                       )
+                       .join("")}
+                   </div>`
+                : ""}
+            </div>
+            <div>
+              <button type="button" class="btn btn-outline btn-sm" data-del-review="${S.escapeHtml(r.id)}">Delete</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("") + `</div>`;
   }
 
   function compressImageFile(file, maxW, onDone) {
@@ -1151,6 +1216,31 @@
     document.querySelectorAll("[data-jump-user-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchUserTab(btn.dataset.jumpUserTab));
     });
+
+    const onUserReviewClick = (e) => {
+      const btn = e.target.closest("[data-user-rev-order]");
+      if (!btn || !S.openReviewModal) return;
+      const orderId = btn.dataset.userRevOrder;
+      const productId = btn.dataset.userRevProd;
+      const productTitle = btn.dataset.userRevTitle;
+      S.openReviewModal({
+        orderId,
+        productId,
+        productTitle,
+        onSubmitted: () => {
+          const ord = S.state.orders.find((o) => o.orderId === orderId);
+          if (ord) {
+            if (!Array.isArray(ord.reviewedProductIds)) ord.reviewedProductIds = [];
+            if (!ord.reviewedProductIds.includes(productId)) {
+              ord.reviewedProductIds.push(productId);
+            }
+          }
+          renderUserDashboard();
+        }
+      });
+    };
+    if (el.userRecentOrders) el.userRecentOrders.addEventListener("click", onUserReviewClick);
+    if (el.userOrdersList) el.userOrdersList.addEventListener("click", onUserReviewClick);
 
     el.userWishlistGrid.addEventListener("click", (e) => {
       const move = e.target.closest("[data-u-wish-move]");
@@ -1777,6 +1867,29 @@
       renderAdminDashboard();
       S.showToast("Order removed");
     });
+
+    if (el.adminReviewsList) {
+      el.adminReviewsList.addEventListener("click", async (e) => {
+        const imgBtn = e.target.closest("[data-admin-rev-img]");
+        if (imgBtn && S.openPhotoLightbox) {
+          S.openPhotoLightbox(imgBtn.dataset.adminRevImg, imgBtn.dataset.adminRevCap || "");
+          return;
+        }
+        const delBtn = e.target.closest("[data-del-review]");
+        if (!delBtn) return;
+        const reviewId = delBtn.dataset.delReview;
+        try {
+          if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+            await window.BMAPI.deleteReview(reviewId);
+          }
+          S.state.reviews = (S.state.reviews || []).filter((r) => r.id !== reviewId);
+          renderAdminDashboard();
+          S.showToast("Review deleted");
+        } catch (err) {
+          S.showToast(err.message || "Failed to delete review");
+        }
+      });
+    }
 
     // Brands & Categories
     el.addBrandForm.addEventListener("submit", async (e) => {

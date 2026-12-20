@@ -13,7 +13,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261220m" />
+  <link rel="stylesheet" href="/styles.css?v=20261220n" />
 </head>
 
 <body>
@@ -520,6 +520,8 @@
               <button class="dash-nav-btn" data-admin-tab="brandsCats">Store Setup &amp; Brands</button>
               <button class="dash-nav-btn" data-admin-tab="customers">Customers (<span
                   id="adminCustCount">0</span>)</button>
+              <button class="dash-nav-btn" data-admin-tab="reviews">Reviews (<span
+                  id="adminReviewsCount">0</span>)</button>
             </nav>
             <button class="btn btn-outline btn-sm btn-block" id="adminLogoutBtn" style="margin-top:auto;">Lock
               Admin</button>
@@ -950,6 +952,15 @@
                 <div id="adminCustomersList"></div>
               </div>
             </div>
+
+            <!-- Admin Tab 6: Customer Reviews -->
+            <div class="admin-tab-panel hidden" id="admin-tab-reviews">
+              <div class="dash-card">
+                <h3>Verified Customer Reviews &amp; Photos</h3>
+                <p class="muted-small" style="margin-bottom:1rem;">Reviews and real parcel photos submitted by customers after order delivery.</p>
+                <div id="adminReviewsList"></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1198,6 +1209,48 @@
     </div>
   </div>
 
+  <!-- Write Verified Buyer Review Modal -->
+  <div class="modal hidden" id="reviewModal" role="dialog" aria-modal="true">
+    <div class="modal-card checkout-card">
+      <button class="modal-close" id="closeReviewModalBtn" aria-label="Close review form">✕</button>
+      <span class="eyebrow">Verified Buyer Feedback</span>
+      <h2>Rate &amp; Review Item</h2>
+      <p id="reviewProductHeading" style="font-size:0.9rem; font-weight:600; margin:0.35rem 0 0.9rem;"></p>
+      <form id="reviewForm" class="admin-form" style="margin-top:0;">
+        <div class="form-field">
+          <label>Your Star Rating *</label>
+          <div class="star-picker-row" id="reviewStarPicker">
+            <button type="button" class="star-pick-btn active" data-star="1" aria-label="1 star">★</button>
+            <button type="button" class="star-pick-btn active" data-star="2" aria-label="2 stars">★</button>
+            <button type="button" class="star-pick-btn active" data-star="3" aria-label="3 stars">★</button>
+            <button type="button" class="star-pick-btn active" data-star="4" aria-label="4 stars">★</button>
+            <button type="button" class="star-pick-btn active" data-star="5" aria-label="5 stars">★</button>
+            <span class="star-pick-label" id="reviewStarLabel">5 / 5 Stars</span>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="reviewCommentInput">Share Your Experience (Fabric, Fitting, Stitching) *</label>
+          <textarea id="reviewCommentInput" rows="3" minlength="4" maxlength="600" required placeholder="How was the fabric quality, embroidery, and delivery experience?"></textarea>
+        </div>
+        <div class="form-field">
+          <label for="reviewPhotoFiles">Upload Real Parcel / Suit Photos (Optional — up to 3 photos)</label>
+          <input type="file" id="reviewPhotoFiles" accept="image/*" multiple />
+          <div class="review-photos-preview" id="reviewPhotosPreview"></div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="submitReviewBtn">Submit Review</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Photo Lightbox Modal -->
+  <div class="modal hidden" id="photoLightboxModal" role="dialog" aria-modal="true">
+    <div class="modal-card lightbox-card">
+      <button class="modal-close" id="closeLightboxBtn" aria-label="Close photo">✕</button>
+      <img id="lightboxImg" src="" alt="Customer review photo" />
+      <p id="lightboxCaption" class="muted-small" style="margin:0.5rem 0 0; text-align:center;"></p>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div class="toast-container" id="toastContainer"></div>
 
@@ -1206,12 +1259,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script src="/data.js?v=20261220m"></script>
-  <script src="/firebase-config.js?v=20261220m"></script>
-  <script src="/firebase-service.js?v=20261220m"></script>
-  <script src="/api-client.js?v=20261220m"></script>
-  <script src="/app.js?v=20261220m"></script>
-  <script src="/dashboards.js?v=20261220m"></script>
+  <script src="/data.js?v=20261220n"></script>
+  <script src="/firebase-config.js?v=20261220n"></script>
+  <script src="/firebase-service.js?v=20261220n"></script>
+  <script src="/api-client.js?v=20261220n"></script>
+  <script src="/app.js?v=20261220n"></script>
+  <script src="/dashboards.js?v=20261220n"></script>
 </body>
 
 </html>

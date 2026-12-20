@@ -141,14 +141,33 @@ const DEFAULT_ANNOUNCEMENT = {
 router.get("/catalog", requireBackendReady, async (req, res, next) => {
   try {
     const db = getDb();
-    const [{ shipping }, prodSnap, brandSnap, catSnap, settingsDoc, heroSnap] = await Promise.all([
+    const [{ shipping }, prodSnap, brandSnap, catSnap, settingsDoc, heroSnap, revSnap] = await Promise.all([
       getStorePricingSettings(db),
       db.collection(COLLECTIONS.PRODUCTS).orderBy("createdAt", "desc").limit(200).get(),
       db.collection(COLLECTIONS.BRANDS).orderBy("order", "asc").limit(50).get(),
       db.collection(COLLECTIONS.CATEGORIES).orderBy("order", "asc").limit(50).get(),
       db.collection(COLLECTIONS.SETTINGS).doc("storefront").get(),
-      db.collection(COLLECTIONS.HERO_SLIDES).orderBy("order", "asc").limit(20).get()
+      db.collection(COLLECTIONS.HERO_SLIDES).orderBy("order", "asc").limit(20).get(),
+      db.collection(COLLECTIONS.REVIEWS).limit(500).get()
     ]);
+
+    const ratingBuckets = {};
+    revSnap.docs.forEach((d) => {
+      const r = d.data() || {};
+      const pid = String(r.productId || "");
+      const val = Number(r.rating);
+      if (!pid || !Number.isFinite(val)) return;
+      if (!ratingBuckets[pid]) ratingBuckets[pid] = { sum: 0, count: 0 };
+      ratingBuckets[pid].sum += val;
+      ratingBuckets[pid].count += 1;
+    });
+    const ratingSummary = {};
+    Object.entries(ratingBuckets).forEach(([pid, b]) => {
+      ratingSummary[pid] = {
+        avg: Number((b.sum / b.count).toFixed(1)),
+        count: b.count
+      };
+    });
 
     const settingsData = settingsDoc.exists ? settingsDoc.data() || {} : {};
     const rawAnn = settingsData.announcement || null;
@@ -197,7 +216,8 @@ router.get("/catalog", requireBackendReady, async (req, res, next) => {
       shipping,
       heroSlides,
       productInfoSections,
-      paymentAccounts
+      paymentAccounts,
+      ratingSummary
     });
   } catch (err) {
     next(err);
@@ -390,6 +410,12 @@ router.get("/orders/track/:orderId", trackLimiter, requireBackendReady, optional
       });
     }
 
+    const revSnap = await getDb()
+      .collection(COLLECTIONS.REVIEWS)
+      .where("orderId", "==", order.orderId)
+      .get();
+    const reviewedProductIds = revSnap.docs.map((d) => d.data()?.productId).filter(Boolean);
+
     res.json({
       order: {
         orderId: order.orderId,
@@ -399,9 +425,158 @@ router.get("/orders/track/:orderId", trackLimiter, requireBackendReady, optional
         payment: order.payment,
         total: order.total,
         date: order.date,
-        items: order.items
+        items: order.items,
+        reviewedProductIds
       }
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Public verified buyer reviews for a product
+router.get("/products/:productId/reviews", requireBackendReady, async (req, res, next) => {
+  try {
+    const productId = String(req.params.productId || "").trim();
+    if (!productId) {
+      return res.json({ reviews: [], average: 0, count: 0 });
+    }
+    const snap = await getDb()
+      .collection(COLLECTIONS.REVIEWS)
+      .where("productId", "==", productId)
+      .get();
+
+    const reviews = snap.docs
+      .map((d) => {
+        const r = d.data() || {};
+        return {
+          id: d.id,
+          productId: r.productId,
+          customerName: r.customerName || "Verified Customer",
+          city: r.city || "",
+          rating: Number(r.rating) || 5,
+          comment: r.comment || "",
+          photos: Array.isArray(r.photos) ? r.photos : [],
+          verifiedBuyer: true,
+          date: r.date || "",
+          createdAt: Number(r.createdAt) || 0
+        };
+      })
+      .sort((a, b) => b.createdAt - a.createdAt);
+
+    const count = reviews.length;
+    const sum = reviews.reduce((s, r) => s + r.rating, 0);
+    const average = count ? Number((sum / count).toFixed(1)) : 0;
+
+    if (req.query.fresh === "1") {
+      res.set("Cache-Control", "private, no-store");
+    } else {
+      res.set("Cache-Control", "public, max-age=10, s-maxage=30, stale-while-revalidate=60");
+    }
+
+    res.json({ reviews, average, count });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Signed Cloudinary upload credentials for verified buyer review photos
+router.post("/reviews/photo-signature", quoteLimiter, requireBackendReady, (req, res) => {
+  res.json(signCloudinaryUpload({ folder: "bm-collection/reviews", resourceType: "image" }));
+});
+
+// Submit verified buyer review + real photos (only allowed after order is Delivered)
+router.post("/reviews", orderLimiter, requireBackendReady, optionalAuth, async (req, res, next) => {
+  try {
+    const { orderId, productId, phone, rating, comment, photos } = req.body || {};
+    const cleanOrderId = String(orderId || "").trim().toUpperCase();
+    const cleanProductId = String(productId || "").trim();
+    const cleanRating = Math.round(Number(rating));
+    const cleanComment = String(comment || "").trim().slice(0, 600);
+
+    if (!cleanOrderId || !cleanProductId) {
+      return res.status(400).json({ error: "Order ID and Product ID are required." });
+    }
+    if (!Number.isFinite(cleanRating) || cleanRating < 1 || cleanRating > 5) {
+      return res.status(400).json({ error: "Please select a star rating between 1 and 5." });
+    }
+    if (cleanComment.length < 4) {
+      return res.status(400).json({ error: "Please write a short review (at least 4 characters)." });
+    }
+
+    const db = getDb();
+    const orderDoc = await db.collection(COLLECTIONS.ORDERS).doc(cleanOrderId).get();
+    if (!orderDoc.exists) {
+      return res.status(404).json({ error: `Order ${cleanOrderId} not found.` });
+    }
+
+    const order = orderDoc.data() || {};
+    const isOwner = Boolean(req.user && order.userId && order.userId === req.user.uid);
+    const phoneDigits = normalizePhone(phone || "");
+    const queryVariants = getPhoneVariants(phoneDigits);
+    const orderVariants = getPhoneVariants(order.phoneDigits || order.phone);
+    const phoneMatches = Boolean(
+      queryVariants.length && queryVariants.some((v) => orderVariants.includes(v))
+    );
+
+    if (!isOwner && !phoneMatches) {
+      return res.status(403).json({
+        error: "Sign in to your order account or enter the exact checkout mobile number to review this order."
+      });
+    }
+
+    if (order.status !== "Delivered") {
+      return res.status(400).json({
+        error: "Reviews open once your order has been marked as Delivered."
+      });
+    }
+
+    const matchedItem = (Array.isArray(order.items) ? order.items : []).find(
+      (i) => i && i.id === cleanProductId
+    );
+    if (!matchedItem) {
+      return res.status(400).json({ error: "This product was not found in the selected order." });
+    }
+
+    const rawPhotos = Array.isArray(photos) ? photos.slice(0, 3) : [];
+    const safePhotos = [];
+    for (const p of rawPhotos) {
+      const cleanUrl = String(p || "").trim();
+      if (!cleanUrl) continue;
+      if (isSafeCloudinaryImageUrl(cleanUrl) || (isSafeRasterDataUrl(cleanUrl) && cleanUrl.length <= 350000)) {
+        safePhotos.push(cleanUrl);
+      } else {
+        return res.status(400).json({ error: "One of the uploaded review photos is invalid or too large." });
+      }
+    }
+
+    const safeProdKey = cleanProductId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
+    const reviewId = `${cleanOrderId}_${safeProdKey}`;
+    const reviewRef = db.collection(COLLECTIONS.REVIEWS).doc(reviewId);
+    const existing = await reviewRef.get();
+    if (existing.exists) {
+      return res.status(409).json({ error: "You have already submitted a review for this item." });
+    }
+
+    const now = Date.now();
+    const review = {
+      id: reviewId,
+      orderId: cleanOrderId,
+      productId: cleanProductId,
+      productTitle: String(matchedItem.title || ""),
+      userId: req.user ? req.user.uid : order.userId || null,
+      customerName: String(order.customer || "Verified Customer").trim().slice(0, 60),
+      city: String(order.city || "").trim().slice(0, 40),
+      rating: cleanRating,
+      comment: cleanComment,
+      photos: safePhotos,
+      verifiedBuyer: true,
+      date: new Date(now).toLocaleDateString("en-PK"),
+      createdAt: now
+    };
+
+    await reviewRef.set(review);
+    res.status(201).json({ review });
   } catch (err) {
     next(err);
   }

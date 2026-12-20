@@ -70,6 +70,12 @@
       request("/api/admin/media-signature", { method: "POST", body: { resourceType } }),
     getProofUploadSignature: () =>
       request("/api/orders/proof-signature", { method: "POST" }),
+    getProductReviews: (productId, fresh = false) =>
+      request(`/api/products/${encodeURIComponent(productId)}/reviews${fresh ? "?fresh=1" : ""}`),
+    getReviewPhotoSignature: () =>
+      request("/api/reviews/photo-signature", { method: "POST" }),
+    submitReview: (payload) =>
+      request("/api/reviews", { method: "POST", body: payload }),
     quoteCart: (items, promoCode) =>
       request("/api/cart/quote", { method: "POST", body: { items, promoCode } }),
     getCheckoutToken: () => request("/api/orders/checkout-token"),
@@ -105,6 +111,8 @@
       }),
     deleteOrder: (orderId) =>
       request(`/api/admin/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" }),
+    deleteReview: (reviewId) =>
+      request(`/api/admin/reviews/${encodeURIComponent(reviewId)}`, { method: "DELETE" }),
     saveAnnouncement: (payload) =>
       request("/api/admin/announcement", { method: "PUT", body: payload }),
     deleteAnnouncement: () =>

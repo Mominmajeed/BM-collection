@@ -101,6 +101,31 @@ router.get("/orders", async (req, res, next) => {
       (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
     );
 
+    const deliveredIds = orders
+      .filter((o) => o.status === "Delivered" && o.orderId)
+      .map((o) => o.orderId)
+      .slice(0, 30);
+
+    if (deliveredIds.length) {
+      const revSnap = await db
+        .collection(COLLECTIONS.REVIEWS)
+        .where("orderId", "in", deliveredIds)
+        .get()
+        .catch(() => ({ docs: [] }));
+      const byOrder = new Map();
+      revSnap.docs.forEach((d) => {
+        const r = d.data() || {};
+        if (!r.orderId || !r.productId) return;
+        if (!byOrder.has(r.orderId)) byOrder.set(r.orderId, []);
+        byOrder.get(r.orderId).push(r.productId);
+      });
+      orders.forEach((o) => {
+        if (byOrder.has(o.orderId)) {
+          o.reviewedProductIds = byOrder.get(o.orderId);
+        }
+      });
+    }
+
     res.json({ orders });
   } catch (err) {
     next(err);

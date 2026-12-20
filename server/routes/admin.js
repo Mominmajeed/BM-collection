@@ -56,11 +56,12 @@ router.get("/overview", async (req, res, next) => {
   try {
     const db = getDb();
     const auth = getAuth();
-    const [ordersSnap, usersSnap, pricing, authList] = await Promise.all([
+    const [ordersSnap, usersSnap, pricing, authList, revSnap] = await Promise.all([
       db.collection(COLLECTIONS.ORDERS).orderBy("createdAt", "desc").limit(250).get(),
       db.collection(COLLECTIONS.USERS).limit(250).get(),
       getStorePricingSettings(db),
-      auth.listUsers(250).catch(() => ({ users: [] }))
+      auth.listUsers(250).catch(() => ({ users: [] })),
+      db.collection(COLLECTIONS.REVIEWS).orderBy("createdAt", "desc").limit(200).get()
     ]);
 
     const orders = ordersSnap.docs.map((d) => sanitizeOrderForClient(d.data()));
@@ -102,9 +103,12 @@ router.get("/overview", async (req, res, next) => {
       (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
     );
 
+    const reviews = revSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
     res.json({
       orders,
       users,
+      reviews,
       promoCodes: pricing.promoCodes,
       shipping: pricing.shipping,
       cloudinaryConfigured: isCloudinaryConfigured()
@@ -566,6 +570,16 @@ router.delete("/orders/:orderId", async (req, res, next) => {
     const orderId = String(req.params.orderId || "").trim();
     await getDb().collection(COLLECTIONS.ORDERS).doc(orderId).delete();
     res.json({ deleted: orderId });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete("/reviews/:reviewId", async (req, res, next) => {
+  try {
+    const reviewId = String(req.params.reviewId || "").trim();
+    await getDb().collection(COLLECTIONS.REVIEWS).doc(reviewId).delete();
+    res.json({ deleted: reviewId });
   } catch (err) {
     next(err);
   }

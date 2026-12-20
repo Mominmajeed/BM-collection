@@ -15,7 +15,8 @@ const COLLECTIONS = {
   ORDERS: "orders",
   USERS: "users",
   SETTINGS: "settings",
-  HERO_SLIDES: "hero_slides"
+  HERO_SLIDES: "hero_slides",
+  REVIEWS: "reviews"
 };
 
 let initialized = false;
