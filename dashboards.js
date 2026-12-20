@@ -548,10 +548,10 @@
                 return `
                   <tr>
                     <td>
-                      <strong>${S.escapeHtml(u.name)}</strong>
-                      <div style="font-size:0.75rem; color:var(--ink-muted);">${S.escapeHtml(u.email)}</div>
+                      <strong>${S.escapeHtml(u.name || "Customer")}</strong>
+                      <div style="font-size:0.75rem; color:var(--ink-muted);">${S.escapeHtml(u.email || "—")}</div>
                     </td>
-                    <td>${S.escapeHtml(u.phone)}</td>
+                    <td>${S.escapeHtml(u.phone || "—")}</td>
                     <td>${S.escapeHtml(u.city || "—")}</td>
                     <td>${orders.length}</td>
                     <td><strong>${S.formatPKR(spent)}</strong></td>
@@ -1118,7 +1118,9 @@
               if (saved && saved.profile) {
                 Object.assign(profile, saved.profile);
               }
-            } catch {}
+            } catch (profErr) {
+              console.warn("Initial profile sync warning:", profErr.message);
+            }
           }
           S.state.currentUserId = profile.id;
           S.state.users = [profile];

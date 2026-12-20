@@ -7,6 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const {
+  ADMIN_EMAIL,
   ALLOWED_ORDER_STATUSES,
   DEFAULT_HERO_SLIDES,
   DEFAULT_PRODUCT_INFO_SECTIONS,
@@ -17,7 +18,7 @@ const {
   sanitizeOrderForClient,
   slugId
 } = require("../config");
-const { COLLECTIONS, getDb, requireAdmin } = require("../firebaseAdmin");
+const { COLLECTIONS, getDb, getAuth, requireAdmin } = require("../firebaseAdmin");
 const { createPersistentLimiter } = require("../rateLimit");
 const {
   getStorePricingSettings,
@@ -50,19 +51,60 @@ function loadDefaultsFromDataJs() {
   return sandbox.window.BM_DEFAULTS;
 }
 
-// Fetch all orders, customers, and pricing settings (Admin only)
+// Fetch all orders, customers (Firestore + Firebase Auth merged), and pricing settings (Admin only)
 router.get("/overview", async (req, res, next) => {
   try {
     const db = getDb();
-    const [ordersSnap, usersSnap, pricing] = await Promise.all([
+    const auth = getAuth();
+    const [ordersSnap, usersSnap, pricing, authList] = await Promise.all([
       db.collection(COLLECTIONS.ORDERS).orderBy("createdAt", "desc").limit(250).get(),
       db.collection(COLLECTIONS.USERS).limit(250).get(),
-      getStorePricingSettings(db)
+      getStorePricingSettings(db),
+      auth.listUsers(250).catch(() => ({ users: [] }))
     ]);
 
+    const orders = ordersSnap.docs.map((d) => sanitizeOrderForClient(d.data()));
+    const userMap = new Map();
+
+    usersSnap.docs.forEach((d) => {
+      const data = d.data() || {};
+      const emailLower = String(data.email || "").toLowerCase();
+      if (emailLower === ADMIN_EMAIL) return;
+      userMap.set(d.id, { id: d.id, ...data });
+    });
+
+    (authList.users || []).forEach((u) => {
+      const emailLower = String(u.email || "").toLowerCase();
+      if (!u.uid || emailLower === ADMIN_EMAIL) return;
+      const existing = userMap.get(u.uid) || {};
+      const createdMs = u.metadata?.creationTime ? Date.parse(u.metadata.creationTime) : Date.now();
+      userMap.set(u.uid, {
+        id: u.uid,
+        email: existing.email || u.email || "",
+        name: existing.name || u.displayName || (u.email ? u.email.split("@")[0] : "Customer"),
+        phone: existing.phone || u.phoneNumber || "",
+        city: existing.city || "",
+        address: existing.address || "",
+        createdAt: existing.createdAt || (Number.isFinite(createdMs) ? createdMs : Date.now())
+      });
+    });
+
+    // Enrich missing phone/city/name from customer's own placed orders
+    orders.forEach((o) => {
+      if (!o.userId || !userMap.has(o.userId)) return;
+      const u = userMap.get(o.userId);
+      if (!u.phone && o.phone) u.phone = o.phone;
+      if (!u.city && o.city) u.city = o.city;
+      if ((!u.name || u.name === (u.email || "").split("@")[0]) && o.customer) u.name = o.customer;
+    });
+
+    const users = [...userMap.values()].sort(
+      (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
+    );
+
     res.json({
-      orders: ordersSnap.docs.map((d) => sanitizeOrderForClient(d.data())),
-      users: usersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      orders,
+      users,
       promoCodes: pricing.promoCodes,
       shipping: pricing.shipping,
       cloudinaryConfigured: isCloudinaryConfigured()

@@ -109,18 +109,21 @@ router.get("/orders", async (req, res, next) => {
 
 router.get("/profile", async (req, res, next) => {
   try {
-    const doc = await getDb().collection(COLLECTIONS.USERS).doc(req.user.uid).get();
+    const db = getDb();
+    const ref = db.collection(COLLECTIONS.USERS).doc(req.user.uid);
+    const doc = await ref.get();
     if (!doc.exists) {
-      return res.json({
-        profile: {
-          id: req.user.uid,
-          name: req.user.name || (req.user.email || "").split("@")[0],
-          email: req.user.email || "",
-          phone: "",
-          city: "",
-          address: ""
-        }
-      });
+      const starter = {
+        id: req.user.uid,
+        name: req.user.name || (req.user.email || "").split("@")[0],
+        email: (req.user.email || "").toLowerCase(),
+        phone: "",
+        city: "",
+        address: "",
+        createdAt: Date.now()
+      };
+      await ref.set(starter, { merge: true }).catch(() => {});
+      return res.json({ profile: starter });
     }
     res.json({ profile: { id: req.user.uid, ...doc.data() } });
   } catch (err) {
