@@ -197,14 +197,16 @@
           const upRes = await fetch(sig.uploadUrl, { method: "POST", body: fd });
           const upJson = await upRes.json().catch(() => ({}));
           if (!upRes.ok || !upJson.secure_url) {
-            throw new Error(upJson.error?.message || "Cloudinary upload failed.");
+            console.warn("[BM Media Fallback]", upJson.error?.message || `HTTP ${upRes.status}`);
+            return onFallback();
           }
           return upJson.secure_url;
         }
       } catch (err) {
-        if (err && /must be \d+MB|Cloudinary upload failed/i.test(err.message)) {
+        if (err && /must be \d+MB/i.test(err.message)) {
           throw err;
         }
+        console.warn("[BM Media Fallback]", err?.message || err);
       }
     }
     return onFallback();
@@ -1950,6 +1952,34 @@
   let activeReviewCtx = null;
   let reviewSelectedStars = 5;
   let reviewPhotosList = [];
+  let isUploadingReviewPhotos = false;
+
+  function compressImageToDataUrl(file, maxW = 680, maxChars = 320000) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read selected image."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Unsupported image format."));
+        img.onload = () => {
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          let quality = 0.72;
+          let out = canvas.toDataURL("image/jpeg", quality);
+          while (out.length > maxChars && quality > 0.35) {
+            quality -= 0.1;
+            out = canvas.toDataURL("image/jpeg", quality);
+          }
+          resolve(out);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
 
   function renderReviewStarPicker() {
     if (!el.reviewStarPicker) return;
@@ -2314,7 +2344,8 @@
                ${order.items
                  .map((item) =>
                    reviewedSet.has(item.id)
-                     ? `<span class="status-pill delivered">✓ Reviewed: ${escapeHtml(item.title)}</span>`
+                     ? `<span class="status-pill delivered">✓ Reviewed: ${escapeHtml(item.title)}</span>
+                        <button type="button" class="btn btn-outline btn-sm" data-track-rev-id="${escapeHtml(item.id)}" data-track-rev-title="${escapeHtml(item.title)}">✎ Edit / Add Photo</button>`
                      : `<button type="button" class="btn btn-outline btn-sm" data-track-rev-id="${escapeHtml(item.id)}" data-track-rev-title="${escapeHtml(item.title)}">★ Rate &amp; Photo: ${escapeHtml(item.title)}</button>`
                  )
                  .join("")}
@@ -2694,48 +2725,50 @@
           return;
         }
         const picked = files.slice(0, available);
-        if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
-          showToast(`Uploading ${picked.length} review photo(s)...`);
+        isUploadingReviewPhotos = true;
+        if (el.submitReviewBtn) {
+          el.submitReviewBtn.disabled = true;
+          el.submitReviewBtn.textContent = "Uploading Photo(s)...";
         }
-        for (const file of picked) {
-          try {
-            const url = await uploadMediaWithFallback(
-              file,
-              "image",
-              () => window.BMAPI.getReviewPhotoSignature(),
-              () =>
-                new Promise((resolve) => {
-                  const reader = new FileReader();
-                  reader.onload = () => {
-                    const img = new Image();
-                    img.onload = () => {
-                      const scale = Math.min(1, 800 / img.width);
-                      const canvas = document.createElement("canvas");
-                      canvas.width = Math.round(img.width * scale);
-                      canvas.height = Math.round(img.height * scale);
-                      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-                      resolve(canvas.toDataURL("image/jpeg", 0.72));
-                    };
-                    img.src = reader.result;
-                  };
-                  reader.readAsDataURL(file);
-                })
-            );
-            if (url && reviewPhotosList.length < 3) {
-              reviewPhotosList.push(url);
-              renderReviewPhotosPreview();
+        showToast(`Preparing ${picked.length} review photo(s)...`);
+        try {
+          for (const file of picked) {
+            try {
+              const url = await uploadMediaWithFallback(
+                file,
+                "image",
+                () => window.BMAPI.getReviewPhotoSignature(),
+                () => compressImageToDataUrl(file, 680, 320000)
+              );
+              if (url && reviewPhotosList.length < 3) {
+                reviewPhotosList.push(url);
+                renderReviewPhotosPreview();
+              }
+            } catch (err) {
+              showToast(err.message || "Could not upload review photo");
             }
-          } catch (err) {
-            showToast(err.message || "Could not upload review photo");
           }
+          if (reviewPhotosList.length) {
+            showToast(`${reviewPhotosList.length} photo(s) attached — now click Submit Review!`);
+          }
+        } finally {
+          isUploadingReviewPhotos = false;
+          if (el.submitReviewBtn) {
+            el.submitReviewBtn.disabled = false;
+            el.submitReviewBtn.textContent = "Submit Review";
+          }
+          el.reviewPhotoFiles.value = "";
         }
-        el.reviewPhotoFiles.value = "";
       });
     }
     if (el.reviewForm) {
       el.reviewForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         if (!activeReviewCtx) return;
+        if (isUploadingReviewPhotos) {
+          showToast("Please wait a moment, photo is still finishing upload...");
+          return;
+        }
         const comment = el.reviewCommentInput.value.trim();
         if (comment.length < 4) {
           showToast("Please write at least 4 characters for your review.");
@@ -2750,7 +2783,7 @@
         el.submitReviewBtn.textContent = "Submitting...";
         try {
           const { orderId, productId, phone, onSubmitted } = activeReviewCtx;
-          await window.BMAPI.submitReview({
+          const res = await window.BMAPI.submitReview({
             orderId,
             productId,
             phone,
@@ -2758,10 +2791,12 @@
             comment,
             photos: reviewPhotosList
           });
-          const cur = state.ratingSummary[productId] || { avg: 0, count: 0 };
-          const nextCount = cur.count + 1;
-          const nextAvg = Number((((cur.avg * cur.count) + reviewSelectedStars) / nextCount).toFixed(1));
-          state.ratingSummary[productId] = { avg: nextAvg, count: nextCount };
+          if (!res.updated) {
+            const cur = state.ratingSummary[productId] || { avg: 0, count: 0 };
+            const nextCount = cur.count + 1;
+            const nextAvg = Number((((cur.avg * cur.count) + reviewSelectedStars) / nextCount).toFixed(1));
+            state.ratingSummary[productId] = { avg: nextAvg, count: nextCount };
+          }
           renderCatalog();
           if (state.activeView === "product" && state.quickViewProductId === productId) {
             loadAndRenderProductReviews(productId, true);

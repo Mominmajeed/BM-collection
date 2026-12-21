@@ -543,7 +543,7 @@ router.post("/reviews", orderLimiter, requireBackendReady, optionalAuth, async (
     for (const p of rawPhotos) {
       const cleanUrl = String(p || "").trim();
       if (!cleanUrl) continue;
-      if (isSafeCloudinaryImageUrl(cleanUrl) || (isSafeRasterDataUrl(cleanUrl) && cleanUrl.length <= 350000)) {
+      if (isSafeCloudinaryImageUrl(cleanUrl) || (isSafeRasterDataUrl(cleanUrl) && cleanUrl.length <= 450000)) {
         safePhotos.push(cleanUrl);
       } else {
         return res.status(400).json({ error: "One of the uploaded review photos is invalid or too large." });
@@ -554,9 +554,7 @@ router.post("/reviews", orderLimiter, requireBackendReady, optionalAuth, async (
     const reviewId = `${cleanOrderId}_${safeProdKey}`;
     const reviewRef = db.collection(COLLECTIONS.REVIEWS).doc(reviewId);
     const existing = await reviewRef.get();
-    if (existing.exists) {
-      return res.status(409).json({ error: "You have already submitted a review for this item." });
-    }
+    const existingData = existing.exists ? existing.data() || {} : null;
 
     const now = Date.now();
     const review = {
@@ -571,12 +569,13 @@ router.post("/reviews", orderLimiter, requireBackendReady, optionalAuth, async (
       comment: cleanComment,
       photos: safePhotos,
       verifiedBuyer: true,
-      date: new Date(now).toLocaleDateString("en-PK"),
-      createdAt: now
+      date: existingData?.date || new Date(now).toLocaleDateString("en-PK"),
+      createdAt: existingData?.createdAt || now,
+      updatedAt: now
     };
 
-    await reviewRef.set(review);
-    res.status(201).json({ review });
+    await reviewRef.set(review, { merge: true });
+    res.status(existing.exists ? 200 : 201).json({ review, updated: existing.exists });
   } catch (err) {
     next(err);
   }

@@ -209,7 +209,8 @@
                      ${o.items
                        .map((item) =>
                          reviewedSet.has(item.id)
-                           ? `<span class="status-pill delivered">✓ Reviewed: ${S.escapeHtml(item.title)}</span>`
+                           ? `<span class="status-pill delivered">✓ Reviewed: ${S.escapeHtml(item.title)}</span>
+                              <button type="button" class="btn btn-outline btn-sm" data-user-rev-order="${S.escapeHtml(o.orderId)}" data-user-rev-prod="${S.escapeHtml(item.id)}" data-user-rev-title="${S.escapeHtml(item.title)}">✎ Add / Edit Photo</button>`
                            : `<button type="button" class="btn btn-outline btn-sm" data-user-rev-order="${S.escapeHtml(o.orderId)}" data-user-rev-prod="${S.escapeHtml(item.id)}" data-user-rev-title="${S.escapeHtml(item.title)}">★ Rate &amp; Upload Photo: ${S.escapeHtml(item.title)}</button>`
                        )
                        .join("")}
