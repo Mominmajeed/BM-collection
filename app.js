@@ -2005,19 +2005,53 @@
       .join("");
   }
 
+  let reviewSubmitDefaultLabel = "Submit Review";
+
   function openReviewModal({ orderId, productId, productTitle, phone = "", onSubmitted = null }) {
     if (!el.reviewModal) return;
     activeReviewCtx = { orderId, productId, productTitle, phone, onSubmitted };
     reviewSelectedStars = 5;
     reviewPhotosList = [];
+    reviewSubmitDefaultLabel = "Submit Review";
     if (el.reviewProductHeading) {
       el.reviewProductHeading.textContent = `${productTitle} (Order ${orderId})`;
     }
     if (el.reviewCommentInput) el.reviewCommentInput.value = "";
     if (el.reviewPhotoFiles) el.reviewPhotoFiles.value = "";
+    if (el.submitReviewBtn) {
+      el.submitReviewBtn.disabled = false;
+      el.submitReviewBtn.textContent = reviewSubmitDefaultLabel;
+    }
     renderReviewStarPicker();
     renderReviewPhotosPreview();
     openOverlay(el.reviewModal, null, false);
+
+    if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+      const targetKey = `${String(orderId || "").trim().toUpperCase()}_${String(productId || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60)}`;
+      window.BMAPI.getProductReviews(productId, true)
+        .then((data) => {
+          if (!activeReviewCtx || activeReviewCtx.orderId !== orderId || activeReviewCtx.productId !== productId) {
+            return;
+          }
+          const reviews = Array.isArray(data && data.reviews) ? data.reviews : [];
+          const existing = reviews.find((r) => r && r.id === targetKey);
+          if (!existing) return;
+          reviewSubmitDefaultLabel = "Update Review";
+          if (el.submitReviewBtn && !isUploadingReviewPhotos) {
+            el.submitReviewBtn.textContent = reviewSubmitDefaultLabel;
+          }
+          if (el.reviewCommentInput && !el.reviewCommentInput.value.trim()) {
+            el.reviewCommentInput.value = existing.comment || "";
+          }
+          if (!reviewPhotosList.length && Array.isArray(existing.photos) && existing.photos.length) {
+            reviewPhotosList = existing.photos.slice(0, 3);
+            renderReviewPhotosPreview();
+          }
+          reviewSelectedStars = Number(existing.rating) || 5;
+          renderReviewStarPicker();
+        })
+        .catch(() => {});
+    }
   }
 
   // ========================================================================
@@ -2755,7 +2789,7 @@
           isUploadingReviewPhotos = false;
           if (el.submitReviewBtn) {
             el.submitReviewBtn.disabled = false;
-            el.submitReviewBtn.textContent = "Submit Review";
+            el.submitReviewBtn.textContent = reviewSubmitDefaultLabel || "Submit Review";
           }
           el.reviewPhotoFiles.value = "";
         }

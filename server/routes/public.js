@@ -468,11 +468,7 @@ router.get("/products/:productId/reviews", requireBackendReady, async (req, res,
     const sum = reviews.reduce((s, r) => s + r.rating, 0);
     const average = count ? Number((sum / count).toFixed(1)) : 0;
 
-    if (req.query.fresh === "1") {
-      res.set("Cache-Control", "private, no-store");
-    } else {
-      res.set("Cache-Control", "public, max-age=10, s-maxage=30, stale-while-revalidate=60");
-    }
+    res.set("Cache-Control", "private, no-store");
 
     res.json({ reviews, average, count });
   } catch (err) {
