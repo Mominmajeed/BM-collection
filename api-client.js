@@ -104,10 +104,10 @@
       request("/api/admin/categories", { method: "POST", body: payload }),
     deleteCategory: (name) =>
       request(`/api/admin/categories/${encodeURIComponent(name)}`, { method: "DELETE" }),
-    updateOrderStatus: (orderId, status) =>
+    updateOrderStatus: (orderId, status, cancelReason = "") =>
       request(`/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
         method: "PATCH",
-        body: { status }
+        body: { status, cancelReason }
       }),
     deleteOrder: (orderId) =>
       request(`/api/admin/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" }),

@@ -89,6 +89,13 @@
     adminCategoriesCloud: document.getElementById("adminCategoriesCloud"),
     adminCustomersList: document.getElementById("adminCustomersList"),
     adminReviewsList: document.getElementById("adminReviewsList"),
+    cancelReasonModal: document.getElementById("cancelReasonModal"),
+    cancelReasonOrderHeading: document.getElementById("cancelReasonOrderHeading"),
+    cancelReasonForm: document.getElementById("cancelReasonForm"),
+    cancelPresetRow: document.getElementById("cancelPresetRow"),
+    cancelReasonInput: document.getElementById("cancelReasonInput"),
+    closeCancelReasonBtn: document.getElementById("closeCancelReasonBtn"),
+    abortCancelReasonBtn: document.getElementById("abortCancelReasonBtn"),
     announcementForm: document.getElementById("announcementForm"),
     editingAnnouncementIdx: document.getElementById("editingAnnouncementIdx"),
     announcementLineInput: document.getElementById("announcementLineInput"),
@@ -204,6 +211,7 @@
                 ${S.escapeHtml(o.date)} • ${S.escapeHtml(o.payment)} • ${S.escapeHtml(o.city)}
                 ${o.paymentTxnId ? ` • <strong>TID:</strong> ${S.escapeHtml(o.paymentTxnId)}` : ""}
               </div>
+              ${S.renderOrderCancelNotice ? S.renderOrderCancelNotice(o) : ""}
               ${canReview
                 ? `<div class="order-review-items">
                      ${o.items
@@ -518,6 +526,15 @@
               <div style="font-size:0.78rem; margin-top:0.25rem;">
                 <strong>${S.formatPKR(o.total)}</strong> • ${S.escapeHtml(o.payment)} • ${S.escapeHtml(o.date)}
               </div>
+              ${o.status === "Cancelled"
+                ? `<div class="order-cancel-notice">
+                     <strong>Cancellation Reason</strong>
+                     <p>${o.cancelReason ? S.escapeHtml(o.cancelReason) : "No reason saved yet — click Edit Reason below so customer sees why it was cancelled."}</p>
+                   </div>
+                   <div style="margin-top:0.4rem;">
+                     <button type="button" class="btn btn-outline btn-sm" data-edit-cancel-reason="${S.escapeHtml(o.orderId)}">✎ ${o.cancelReason ? "Edit Cancel Reason" : "Add Cancel Reason"}</button>
+                   </div>`
+                : ""}
               ${safeProofImg
                 ? `<div style="margin-top:0.4rem;">
                      <button type="button" class="btn btn-outline btn-sm" data-toggle-proof="${S.escapeHtml(o.orderId)}">View Payment Screenshot</button>
@@ -1935,36 +1952,123 @@
     });
 
     // Admin Orders
+    let pendingCancelOrderId = null;
+
+    function openCancelReasonModal(order) {
+      if (!order || !el.cancelReasonModal) return;
+      pendingCancelOrderId = order.orderId;
+      if (el.cancelReasonOrderHeading) {
+        el.cancelReasonOrderHeading.textContent = `${order.orderId} — ${order.customer} (${S.formatPKR(order.total)})`;
+      }
+      if (el.cancelReasonInput) {
+        el.cancelReasonInput.value = order.cancelReason || "";
+      }
+      if (S.openOverlay) {
+        S.openOverlay(el.cancelReasonModal, null, false);
+      } else {
+        el.cancelReasonModal.classList.remove("hidden");
+      }
+      setTimeout(() => el.cancelReasonInput && el.cancelReasonInput.focus(), 40);
+    }
+
+    function abortCancelReasonModal() {
+      pendingCancelOrderId = null;
+      if (S.closeAllOverlays) S.closeAllOverlays(false);
+      else if (el.cancelReasonModal) el.cancelReasonModal.classList.add("hidden");
+      renderAdminOrders();
+    }
+
+    async function persistOrderStatusChange(order, nextStatus, cancelReason = "") {
+      if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+        await window.BMAPI.updateOrderStatus(order.orderId, nextStatus, cancelReason);
+      } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+        await window.BMFirebase.updateOrderStatus(order.orderId, nextStatus, cancelReason);
+      }
+      order.status = nextStatus;
+      order.cancelReason = nextStatus === "Cancelled" ? cancelReason : "";
+      S.savePrivateToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
+      renderAdminDashboard();
+    }
+
+    if (el.cancelPresetRow) {
+      el.cancelPresetRow.addEventListener("click", (e) => {
+        const chip = e.target.closest("[data-cancel-preset]");
+        if (!chip || !el.cancelReasonInput) return;
+        el.cancelReasonInput.value = chip.dataset.cancelPreset || "";
+        el.cancelReasonInput.focus();
+      });
+    }
+    if (el.closeCancelReasonBtn) {
+      el.closeCancelReasonBtn.addEventListener("click", abortCancelReasonModal);
+    }
+    if (el.abortCancelReasonBtn) {
+      el.abortCancelReasonBtn.addEventListener("click", abortCancelReasonModal);
+    }
+    if (el.cancelReasonForm) {
+      el.cancelReasonForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!pendingCancelOrderId) return;
+        const order = S.state.orders.find((o) => o.orderId === pendingCancelOrderId);
+        if (!order) {
+          abortCancelReasonModal();
+          return;
+        }
+        const reason = el.cancelReasonInput ? el.cancelReasonInput.value.trim() : "";
+        if (reason.length < 3) {
+          S.showToast("Please write a clear cancellation reason for the customer.");
+          return;
+        }
+        await S.withActionLoader(
+          el.cancelReasonForm,
+          { buttonText: "Cancelling...", title: "Cancelling Order...", sub: "Saving reason for customer" },
+          async () => {
+            try {
+              await persistOrderStatusChange(order, "Cancelled", reason);
+              pendingCancelOrderId = null;
+              if (S.closeAllOverlays) S.closeAllOverlays(false);
+              else if (el.cancelReasonModal) el.cancelReasonModal.classList.add("hidden");
+              S.showToast(`Order ${order.orderId} marked Cancelled with reason`);
+            } catch (err) {
+              S.showToast(err.message || "Failed to cancel order");
+            }
+          }
+        );
+      });
+    }
+
     el.adminOrderStatusFilter.addEventListener("change", renderAdminOrders);
     el.adminOrdersList.addEventListener("change", async (e) => {
       const sel = e.target.closest("[data-order-status]");
       if (!sel) return;
       const order = S.state.orders.find((o) => o.orderId === sel.dataset.orderStatus);
-      if (order) {
-        await S.withActionLoader(
-          sel,
-          { title: "Updating Order Status...", sub: "Please wait", restoreButton: false },
-          async () => {
-            try {
-              if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-                await window.BMAPI.updateOrderStatus(order.orderId, sel.value);
-              } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-                await window.BMFirebase.updateOrderStatus(order.orderId, sel.value);
-              }
-            } catch (err) {
-              S.showToast(err.message || "Failed to update order status");
-              renderAdminOrders();
-              return;
-            }
-            order.status = sel.value;
-            S.savePrivateToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
-            renderAdminDashboard();
-            S.showToast(`Order ${order.orderId} marked as ${sel.value}`);
-          }
-        );
+      if (!order) return;
+      const nextStatus = sel.value;
+      if (nextStatus === "Cancelled") {
+        sel.value = order.status;
+        openCancelReasonModal(order);
+        return;
       }
+      await S.withActionLoader(
+        sel,
+        { title: "Updating Order Status...", sub: "Please wait", restoreButton: false },
+        async () => {
+          try {
+            await persistOrderStatusChange(order, nextStatus, "");
+            S.showToast(`Order ${order.orderId} marked as ${nextStatus}`);
+          } catch (err) {
+            S.showToast(err.message || "Failed to update order status");
+            renderAdminOrders();
+          }
+        }
+      );
     });
     el.adminOrdersList.addEventListener("click", async (e) => {
+      const editReasonBtn = e.target.closest("[data-edit-cancel-reason]");
+      if (editReasonBtn) {
+        const order = S.state.orders.find((o) => o.orderId === editReasonBtn.dataset.editCancelReason);
+        if (order) openCancelReasonModal(order);
+        return;
+      }
       const toggleProof = e.target.closest("[data-toggle-proof]");
       if (toggleProof) {
         const box = document.getElementById(`proof-${toggleProof.dataset.toggleProof}`);

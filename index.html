@@ -13,7 +13,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261222a" />
+  <link rel="stylesheet" href="/styles.css?v=20261222b" />
 </head>
 
 <body>
@@ -1251,6 +1251,36 @@
     </div>
   </div>
 
+  <!-- Admin Order Cancellation Reason Modal -->
+  <div class="modal hidden" id="cancelReasonModal" role="dialog" aria-modal="true">
+    <div class="modal-card checkout-card">
+      <button class="modal-close" id="closeCancelReasonBtn" aria-label="Close cancellation form">✕</button>
+      <span class="eyebrow">Admin Order Control</span>
+      <h2>Cancel Order &amp; Add Reason</h2>
+      <p id="cancelReasonOrderHeading" style="font-size:0.9rem; font-weight:600; margin:0.35rem 0 0.75rem;"></p>
+      <form id="cancelReasonForm" class="admin-form" style="margin-top:0;">
+        <div class="form-field">
+          <label>Quick Reasons (Tap to Fill)</label>
+          <div class="cancel-preset-row" id="cancelPresetRow">
+            <button type="button" class="btn btn-outline btn-sm cancel-preset-chip" data-cancel-preset="Item currently out of stock.">Out of Stock</button>
+            <button type="button" class="btn btn-outline btn-sm cancel-preset-chip" data-cancel-preset="Customer unreachable on phone for order confirmation.">Unreachable on Phone</button>
+            <button type="button" class="btn btn-outline btn-sm cancel-preset-chip" data-cancel-preset="Delivery address is incomplete or unserviceable.">Invalid Address</button>
+            <button type="button" class="btn btn-outline btn-sm cancel-preset-chip" data-cancel-preset="Advance payment / proof could not be verified.">Payment Not Verified</button>
+            <button type="button" class="btn btn-outline btn-sm cancel-preset-chip" data-cancel-preset="Cancelled on customer request.">Customer Requested</button>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="cancelReasonInput">Message Visible to Customer (Track Order &amp; Account) *</label>
+          <textarea id="cancelReasonInput" rows="3" minlength="3" maxlength="300" required placeholder="e.g. Sorry, this unstitched suit is currently out of stock."></textarea>
+        </div>
+        <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary" style="flex:1;" id="confirmCancelReasonBtn">Confirm Cancellation</button>
+          <button type="button" class="btn btn-outline" id="abortCancelReasonBtn">Keep Order</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Global Action Loader Overlay -->
   <div id="globalLoaderOverlay" class="bm-loader-overlay hidden" role="status" aria-live="polite" aria-busy="true">
     <div class="bm-loader-card">
@@ -1268,12 +1298,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script src="/data.js?v=20261222a"></script>
-  <script src="/firebase-config.js?v=20261222a"></script>
-  <script src="/firebase-service.js?v=20261222a"></script>
-  <script src="/api-client.js?v=20261222a"></script>
-  <script src="/app.js?v=20261222a"></script>
-  <script src="/dashboards.js?v=20261222a"></script>
+  <script src="/data.js?v=20261222b"></script>
+  <script src="/firebase-config.js?v=20261222b"></script>
+  <script src="/firebase-service.js?v=20261222b"></script>
+  <script src="/api-client.js?v=20261222b"></script>
+  <script src="/app.js?v=20261222b"></script>
+  <script src="/dashboards.js?v=20261222b"></script>
 </body>
 
 </html>

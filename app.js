@@ -429,6 +429,8 @@
     lightboxImg: document.getElementById("lightboxImg"),
     lightboxCaption: document.getElementById("lightboxCaption"),
 
+    cancelReasonModal: document.getElementById("cancelReasonModal"),
+
     toastContainer: document.getElementById("toastContainer")
   };
 
@@ -519,6 +521,17 @@
         }
       }
     }
+  }
+
+  function renderOrderCancelNotice(order) {
+    if (!order || order.status !== "Cancelled") return "";
+    const reason = String(order.cancelReason || "").trim();
+    return `
+      <div class="order-cancel-notice">
+        <strong>Order Cancelled</strong>
+        <p>${reason ? `Reason: ${escapeHtml(reason)}` : "This order was cancelled. Please contact BM Collection on WhatsApp (+92 313 4973336) for details."}</p>
+      </div>
+    `;
   }
 
   function showToast(message) {
@@ -2468,6 +2481,7 @@
           <div>Payment: ${escapeHtml(order.payment)} • Total: <strong>${formatPKR(order.total)}</strong></div>
           <div>Placed on: ${escapeHtml(order.date)}</div>
         </div>
+        ${renderOrderCancelNotice(order)}
         ${canReview
           ? `<div class="order-review-items">
                ${order.items
@@ -2510,6 +2524,7 @@
     el.trackOrderModal.classList.add("hidden");
     if (el.reviewModal) el.reviewModal.classList.add("hidden");
     if (el.photoLightboxModal) el.photoLightboxModal.classList.add("hidden");
+    if (el.cancelReasonModal) el.cancelReasonModal.classList.add("hidden");
     document.body.style.overflow = "";
     state.activeOverlay = null;
     if (state.activeView !== "product") {
@@ -3265,6 +3280,9 @@
     formatPKR,
     escapeHtml,
     showToast,
+    renderOrderCancelNotice,
+    openOverlay,
+    closeAllOverlays,
     showScreenLoader,
     hideScreenLoader,
     withActionLoader,

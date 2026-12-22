@@ -420,6 +420,7 @@ router.get("/orders/track/:orderId", trackLimiter, requireBackendReady, optional
       order: {
         orderId: order.orderId,
         status: order.status,
+        cancelReason: order.status === "Cancelled" ? String(order.cancelReason || "").trim() : "",
         customer: order.customer,
         city: order.city,
         payment: order.payment,

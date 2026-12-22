@@ -294,11 +294,16 @@ router.patch("/orders/:orderId/status", async (req, res, next) => {
     if (!ALLOWED_ORDER_STATUSES.includes(status)) {
       return res.status(400).json({ error: "Invalid order status." });
     }
+    const cancelReason =
+      status === "Cancelled"
+        ? String(req.body?.cancelReason || "").trim().slice(0, 300)
+        : "";
     await getDb().collection(COLLECTIONS.ORDERS).doc(orderId).update({
       status,
+      cancelReason,
       updatedAt: Date.now()
     });
-    res.json({ orderId, status });
+    res.json({ orderId, status, cancelReason });
   } catch (err) {
     next(err);
   }

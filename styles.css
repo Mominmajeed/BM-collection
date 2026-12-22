@@ -3566,6 +3566,40 @@ button:disabled {
   }
 }
 
+.order-cancel-notice {
+  margin-top: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.order-cancel-notice strong {
+  display: block;
+  font-size: 0.82rem;
+  margin-bottom: 0.15rem;
+}
+
+.order-cancel-notice p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #7f1d1d;
+  overflow-wrap: anywhere;
+}
+
+.cancel-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.cancel-preset-chip {
+  font-size: 0.74rem;
+  padding: 0.34rem 0.65rem;
+}
+
 
 
 

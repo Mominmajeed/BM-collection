@@ -269,9 +269,15 @@
       .set({ ...order, createdAt: Date.now() });
   }
 
-  async function updateOrderStatus(orderId, status) {
+  async function updateOrderStatus(orderId, status, cancelReason = "") {
     if (!enabled) return;
-    await db.collection(COLLECTIONS.ORDERS).doc(orderId).update({ status });
+    await db
+      .collection(COLLECTIONS.ORDERS)
+      .doc(orderId)
+      .update({
+        status,
+        cancelReason: status === "Cancelled" ? String(cancelReason || "").trim().slice(0, 300) : ""
+      });
   }
 
   async function deleteOrder(orderId) {
