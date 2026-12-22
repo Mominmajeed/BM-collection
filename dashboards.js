@@ -1083,42 +1083,52 @@
 
     if (!payload.sizes.length) payload.sizes = ["Free Size"];
 
-    let savedProduct = null;
-    if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-      try {
-        const res = editingId
-          ? await window.BMAPI.updateProduct(editingId, payload)
-          : await window.BMAPI.createProduct(payload);
-        savedProduct = res.product;
-      } catch (err) {
-        S.showToast(err.message || "Failed to save product on backend");
-        return;
-      }
-    } else {
-      savedProduct = { id: editingId || "bm-" + Date.now(), createdAt: Date.now(), ...payload };
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-        try {
-          await window.BMFirebase.saveProduct(savedProduct);
-        } catch (err) {
-          S.showToast(err.message || "Cloud sync failed");
-          return;
+    await S.withActionLoader(
+      el.adminAddProductForm,
+      {
+        buttonText: editingId ? "Saving Changes..." : "Publishing...",
+        title: editingId ? "Saving Product..." : "Publishing Product...",
+        sub: "Please wait"
+      },
+      async () => {
+        let savedProduct = null;
+        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+          try {
+            const res = editingId
+              ? await window.BMAPI.updateProduct(editingId, payload)
+              : await window.BMAPI.createProduct(payload);
+            savedProduct = res.product;
+          } catch (err) {
+            S.showToast(err.message || "Failed to save product on backend");
+            return;
+          }
+        } else {
+          savedProduct = { id: editingId || "bm-" + Date.now(), createdAt: Date.now(), ...payload };
+          if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+            try {
+              await window.BMFirebase.saveProduct(savedProduct);
+            } catch (err) {
+              S.showToast(err.message || "Cloud sync failed");
+              return;
+            }
+          }
         }
+
+        if (editingId) {
+          const idx = S.state.products.findIndex((p) => p.id === editingId);
+          if (idx !== -1) S.state.products[idx] = savedProduct;
+        } else {
+          S.state.products.unshift(savedProduct);
+        }
+
+        S.saveToStorage(S.STORAGE_KEYS.PRODUCTS, S.state.products);
+        resetAdminProductForm();
+        S.renderCatalog();
+        renderAdminDashboard();
+        if (S.refreshActiveProductView) S.refreshActiveProductView();
+        S.showToast(editingId ? `Updated "${payload.title}"!` : `Published "${payload.title}" to BM Collection!`);
       }
-    }
-
-    if (editingId) {
-      const idx = S.state.products.findIndex((p) => p.id === editingId);
-      if (idx !== -1) S.state.products[idx] = savedProduct;
-    } else {
-      S.state.products.unshift(savedProduct);
-    }
-
-    S.saveToStorage(S.STORAGE_KEYS.PRODUCTS, S.state.products);
-    resetAdminProductForm();
-    S.renderCatalog();
-    renderAdminDashboard();
-    if (S.refreshActiveProductView) S.refreshActiveProductView();
-    S.showToast(editingId ? `Updated "${payload.title}"!` : `Published "${payload.title}" to BM Collection!`);
+    );
   }
 
   // ========================================================================
@@ -1136,19 +1146,29 @@
         return;
       }
 
-      try {
-        const profile = await window.BMFirebase.loginUser(loginId, pass);
-        if (profile) {
-          S.state.currentUserId = profile.id;
-          S.state.users = [profile];
-          await S.refreshPrivateDataFromBackend();
-          el.userLoginForm.reset();
-          S.showToast(`Welcome back, ${profile.name}!`);
-          renderUserDashboard();
+      await S.withActionLoader(
+        el.userLoginForm,
+        {
+          buttonText: "Signing In...",
+          title: "Signing In...",
+          sub: "Please wait while we verify your account"
+        },
+        async () => {
+          try {
+            const profile = await window.BMFirebase.loginUser(loginId, pass);
+            if (profile) {
+              S.state.currentUserId = profile.id;
+              S.state.users = [profile];
+              await S.refreshPrivateDataFromBackend();
+              el.userLoginForm.reset();
+              S.showToast(`Welcome back, ${profile.name}!`);
+              renderUserDashboard();
+            }
+          } catch (err) {
+            S.showToast(err.message || "Sign-in failed");
+          }
         }
-      } catch (err) {
-        S.showToast(err.message || "Sign-in failed");
-      }
+      );
     });
 
     el.userRegisterForm.addEventListener("submit", async (e) => {
@@ -1175,40 +1195,56 @@
         return;
       }
 
-      try {
-        const profile = await window.BMFirebase.registerUser({ name, phone, email, city, password });
-        if (profile) {
-          if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-            try {
-              const saved = await window.BMAPI.updateUserProfile({ name, phone, city, address: "" });
-              if (saved && saved.profile) {
-                Object.assign(profile, saved.profile);
+      await S.withActionLoader(
+        el.userRegisterForm,
+        {
+          buttonText: "Creating Account...",
+          title: "Creating Account...",
+          sub: "Please wait while we set up your profile"
+        },
+        async () => {
+          try {
+            const profile = await window.BMFirebase.registerUser({ name, phone, email, city, password });
+            if (profile) {
+              if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+                try {
+                  const saved = await window.BMAPI.updateUserProfile({ name, phone, city, address: "" });
+                  if (saved && saved.profile) {
+                    Object.assign(profile, saved.profile);
+                  }
+                } catch (profErr) {
+                  console.warn("Initial profile sync warning:", profErr.message);
+                }
               }
-            } catch (profErr) {
-              console.warn("Initial profile sync warning:", profErr.message);
+              S.state.currentUserId = profile.id;
+              S.state.users = [profile];
+              await S.refreshPrivateDataFromBackend();
+              el.userRegisterForm.reset();
+              S.showToast(`Account created! Welcome, ${profile.name}`);
+              renderUserDashboard();
             }
+          } catch (err) {
+            S.showToast(err.message || "Registration failed");
           }
-          S.state.currentUserId = profile.id;
-          S.state.users = [profile];
-          await S.refreshPrivateDataFromBackend();
-          el.userRegisterForm.reset();
-          S.showToast(`Account created! Welcome, ${profile.name}`);
-          renderUserDashboard();
         }
-      } catch (err) {
-        S.showToast(err.message || "Registration failed");
-      }
+      );
     });
 
-    el.userLogoutBtn.addEventListener("click", async () => {
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-        try { await window.BMFirebase.logoutUser(); } catch {}
-      }
-      S.state.currentUserId = null;
-      S.savePrivateToStorage(S.STORAGE_KEYS.CURRENT_USER, null);
-      S.showToast("Signed out");
-      renderUserDashboard();
-    });
+    el.userLogoutBtn.addEventListener("click", () =>
+      S.withActionLoader(
+        el.userLogoutBtn,
+        { buttonText: "Signing Out...", title: "Signing Out...", sub: "Please wait" },
+        async () => {
+          if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+            try { await window.BMFirebase.logoutUser(); } catch {}
+          }
+          S.state.currentUserId = null;
+          S.savePrivateToStorage(S.STORAGE_KEYS.CURRENT_USER, null);
+          S.showToast("Signed out");
+          renderUserDashboard();
+        }
+      )
+    );
 
     // User Tabs
     document.querySelectorAll("[data-user-tab]").forEach((btn) => {
@@ -1272,24 +1308,30 @@
         return;
       }
 
-      try {
-        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-          const res = await window.BMAPI.updateUserProfile(updates);
-          Object.assign(user, res.profile || updates);
-          await S.refreshPrivateDataFromBackend();
-        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-          await window.BMFirebase.updateUserProfile(user.id, updates);
-          Object.assign(user, updates);
-        }
-      } catch (err) {
-        S.showToast(err.message || "Could not update profile");
-        return;
-      }
+      await S.withActionLoader(
+        el.userProfileForm,
+        { buttonText: "Saving...", title: "Saving Profile...", sub: "Please wait" },
+        async () => {
+          try {
+            if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+              const res = await window.BMAPI.updateUserProfile(updates);
+              Object.assign(user, res.profile || updates);
+              await S.refreshPrivateDataFromBackend();
+            } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+              await window.BMFirebase.updateUserProfile(user.id, updates);
+              Object.assign(user, updates);
+            }
+          } catch (err) {
+            S.showToast(err.message || "Could not update profile");
+            return;
+          }
 
-      S.savePrivateToStorage(S.STORAGE_KEYS.USERS, S.state.users);
-      S.updateHeaderUserLabel();
-      renderUserDashboard();
-      S.showToast("Profile & delivery address saved!");
+          S.savePrivateToStorage(S.STORAGE_KEYS.USERS, S.state.users);
+          S.updateHeaderUserLabel();
+          renderUserDashboard();
+          S.showToast("Profile & delivery address saved!");
+        }
+      );
     });
 
     // Admin Auth (Firebase Authentication verified against Admin email)
@@ -1299,49 +1341,71 @@
       const pass = el.adminPassInput.value;
       if (el.adminLoginError) el.adminLoginError.classList.add("hidden");
 
-      try {
-        await window.BMFirebase.loginAdmin(email, pass);
-        await S.refreshPrivateDataFromBackend();
-        S.updateHeaderUserLabel();
-        el.adminLoginForm.reset();
-        S.showToast("Admin Dashboard unlocked via Firebase Auth");
-        renderAdminDashboard();
-      } catch (err) {
-        const msg = err.message || "Admin sign-in failed";
-        if (el.adminLoginError) {
-          el.adminLoginError.textContent = msg;
-          el.adminLoginError.classList.remove("hidden");
+      await S.withActionLoader(
+        el.adminLoginForm,
+        {
+          buttonText: "Verifying Admin...",
+          title: "Signing In to Admin...",
+          sub: "Please wait while we verify your credentials"
+        },
+        async () => {
+          try {
+            await window.BMFirebase.loginAdmin(email, pass);
+            await S.refreshPrivateDataFromBackend();
+            S.updateHeaderUserLabel();
+            el.adminLoginForm.reset();
+            S.showToast("Admin Dashboard unlocked via Firebase Auth");
+            renderAdminDashboard();
+          } catch (err) {
+            const msg = err.message || "Admin sign-in failed";
+            if (el.adminLoginError) {
+              el.adminLoginError.textContent = msg;
+              el.adminLoginError.classList.remove("hidden");
+            }
+            S.showToast(msg);
+          }
         }
-        S.showToast(msg);
-      }
+      );
     });
 
     if (el.adminResetPassBtn) {
-      el.adminResetPassBtn.addEventListener("click", async () => {
-        const email = el.adminEmailInput.value.trim() || window.BMFirebase.ADMIN_EMAIL;
-        if (el.adminLoginError) el.adminLoginError.classList.add("hidden");
-        try {
-          await window.BMFirebase.sendPasswordReset(email);
-          S.showToast(`Password reset email sent to ${email} (check Inbox & Spam)`);
-        } catch (err) {
-          const msg = err.message || "Could not send reset email";
-          if (el.adminLoginError) {
-            el.adminLoginError.textContent = msg;
-            el.adminLoginError.classList.remove("hidden");
+      el.adminResetPassBtn.addEventListener("click", () =>
+        S.withActionLoader(
+          el.adminResetPassBtn,
+          { buttonText: "Sending...", title: "Sending Reset Email...", sub: "Please wait" },
+          async () => {
+            const email = el.adminEmailInput.value.trim() || window.BMFirebase.ADMIN_EMAIL;
+            if (el.adminLoginError) el.adminLoginError.classList.add("hidden");
+            try {
+              await window.BMFirebase.sendPasswordReset(email);
+              S.showToast(`Password reset email sent to ${email} (check Inbox & Spam)`);
+            } catch (err) {
+              const msg = err.message || "Could not send reset email";
+              if (el.adminLoginError) {
+                el.adminLoginError.textContent = msg;
+                el.adminLoginError.classList.remove("hidden");
+              }
+              S.showToast(msg);
+            }
           }
-          S.showToast(msg);
-        }
-      });
+        )
+      );
     }
 
-    el.adminLogoutBtn.addEventListener("click", async () => {
-      if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-        try { await window.BMFirebase.logoutUser(); } catch {}
-      }
-      S.updateHeaderUserLabel();
-      S.showToast("Admin Dashboard locked");
-      renderAdminDashboard();
-    });
+    el.adminLogoutBtn.addEventListener("click", () =>
+      S.withActionLoader(
+        el.adminLogoutBtn,
+        { buttonText: "Locking...", title: "Locking Admin...", sub: "Please wait" },
+        async () => {
+          if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+            try { await window.BMFirebase.logoutUser(); } catch {}
+          }
+          S.updateHeaderUserLabel();
+          S.showToast("Admin Dashboard locked");
+          renderAdminDashboard();
+        }
+      )
+    );
 
     // Admin Tabs
     document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
@@ -1355,10 +1419,8 @@
     el.prodImageFile.addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
+      S.showScreenLoader("Uploading Cover Photo...", "Please wait");
       try {
-        if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
-          S.showToast("Uploading cover photo to Cloudinary CDN...");
-        }
         const url = await S.uploadMediaWithFallback(
           file,
           "image",
@@ -1373,6 +1435,8 @@
         );
       } catch (err) {
         S.showToast(err.message || "Cover upload failed");
+      } finally {
+        S.hideScreenLoader();
       }
     });
 
@@ -1401,27 +1465,29 @@
           return;
         }
         const picked = files.slice(0, available);
-        if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
-          S.showToast(`Uploading ${picked.length} angle photo(s) to Cloudinary CDN...`);
-        }
-        for (const file of picked) {
-          try {
-            const url = await S.uploadMediaWithFallback(
-              file,
-              "image",
-              () => window.BMAPI.getAdminMediaSignature("image"),
-              () => new Promise((resolve) => compressImageFile(file, 850, resolve))
-            );
-            if (adminProductGallery.length < 5 && url) {
-              adminProductGallery.push(url);
-              renderAdminProdGallery();
+        S.showScreenLoader(`Uploading ${picked.length} Angle Photo(s)...`, "Please wait");
+        try {
+          for (const file of picked) {
+            try {
+              const url = await S.uploadMediaWithFallback(
+                file,
+                "image",
+                () => window.BMAPI.getAdminMediaSignature("image"),
+                () => new Promise((resolve) => compressImageFile(file, 850, resolve))
+              );
+              if (adminProductGallery.length < 5 && url) {
+                adminProductGallery.push(url);
+                renderAdminProdGallery();
+              }
+            } catch (err) {
+              S.showToast(err.message || "Angle photo upload failed");
             }
-          } catch (err) {
-            S.showToast(err.message || "Angle photo upload failed");
           }
+          S.showToast(`Added ${picked.length} angle photo(s)`);
+        } finally {
+          S.hideScreenLoader();
+          el.prodGalleryFiles.value = "";
         }
-        S.showToast(`Added ${picked.length} angle photo(s)`);
-        el.prodGalleryFiles.value = "";
       });
     }
 
@@ -1451,10 +1517,8 @@
       el.prodVideoFile.addEventListener("change", async (e) => {
         const file = e.target.files[0];
         if (!file) return;
+        S.showScreenLoader("Uploading Product Video...", "Please wait");
         try {
-          if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
-            S.showToast("Uploading product video to Cloudinary CDN...");
-          }
           const url = await S.uploadMediaWithFallback(
             file,
             "video",
@@ -1476,6 +1540,8 @@
           S.showToast("Product video ready!");
         } catch (err) {
           S.showToast(err.message || "Video upload failed");
+        } finally {
+          S.hideScreenLoader();
         }
       });
     }
@@ -1560,35 +1626,53 @@
         if (!title || !body) return;
         const current = Array.isArray(S.state.productInfoSections) ? [...S.state.productInfoSections] : [];
         const editIdxStr = el.editingProdSecId.value;
-        if (editIdxStr !== "") {
-          const idx = Number(editIdxStr);
-          if (current[idx]) {
-            current[idx] = { ...current[idx], title, body };
-          }
-          resetGlobalProdSecForm();
-          await persistGlobalProdSections(current, false, `Updated "${title}" tab`);
-        } else {
-          if (current.length >= 8) {
-            S.showToast("Maximum 8 product detail tabs allowed");
-            return;
-          }
-          current.push({ id: `sec-${Date.now()}`, title, body });
-          resetGlobalProdSecForm();
-          await persistGlobalProdSections(current, false, `Added "${title}" tab`);
+        if (editIdxStr === "" && current.length >= 8) {
+          S.showToast("Maximum 8 product detail tabs allowed");
+          return;
         }
+        await S.withActionLoader(
+          el.prodSecForm,
+          { buttonText: "Saving...", title: "Saving Product Tab...", sub: "Please wait" },
+          async () => {
+            if (editIdxStr !== "") {
+              const idx = Number(editIdxStr);
+              if (current[idx]) {
+                current[idx] = { ...current[idx], title, body };
+              }
+              resetGlobalProdSecForm();
+              await persistGlobalProdSections(current, false, `Updated "${title}" tab`);
+            } else {
+              current.push({ id: `sec-${Date.now()}`, title, body });
+              resetGlobalProdSecForm();
+              await persistGlobalProdSections(current, false, `Added "${title}" tab`);
+            }
+          }
+        );
       });
 
       el.prodSecCancelBtn.addEventListener("click", resetGlobalProdSecForm);
 
-      el.prodSecResetBtn.addEventListener("click", async () => {
-        resetGlobalProdSecForm();
-        await persistGlobalProdSections(S.DEFAULT_PRODUCT_INFO_SECTIONS || [], true, "Default tabs restored!");
-      });
+      el.prodSecResetBtn.addEventListener("click", () =>
+        S.withActionLoader(
+          el.prodSecResetBtn,
+          { buttonText: "Restoring...", title: "Restoring Default Tabs...", sub: "Please wait" },
+          async () => {
+            resetGlobalProdSecForm();
+            await persistGlobalProdSections(S.DEFAULT_PRODUCT_INFO_SECTIONS || [], true, "Default tabs restored!");
+          }
+        )
+      );
 
-      el.prodSecDeleteAllBtn.addEventListener("click", async () => {
-        resetGlobalProdSecForm();
-        await persistGlobalProdSections([], false, "All product tabs deleted");
-      });
+      el.prodSecDeleteAllBtn.addEventListener("click", () =>
+        S.withActionLoader(
+          el.prodSecDeleteAllBtn,
+          { buttonText: "Deleting...", title: "Deleting All Tabs...", sub: "Please wait" },
+          async () => {
+            resetGlobalProdSecForm();
+            await persistGlobalProdSections([], false, "All product tabs deleted");
+          }
+        )
+      );
 
       el.adminGlobalProdSecList.addEventListener("click", async (e) => {
         const editBtn = e.target.closest("[data-edit-gsec]");
@@ -1610,8 +1694,14 @@
         if (delBtn) {
           const idx = Number(delBtn.dataset.delGsec);
           const removed = current.splice(idx, 1);
-          resetGlobalProdSecForm();
-          await persistGlobalProdSections(current, false, `Deleted "${removed[0]?.title || "tab"}"`);
+          await S.withActionLoader(
+            delBtn,
+            { buttonText: "...", title: "Deleting Tab...", sub: "Please wait" },
+            async () => {
+              resetGlobalProdSecForm();
+              await persistGlobalProdSections(current, false, `Deleted "${removed[0]?.title || "tab"}"`);
+            }
+          );
         }
       });
     }
@@ -1621,10 +1711,8 @@
         const file = e.target.files[0];
         if (!file) return;
         const isVideo = file.type.startsWith("video/");
+        S.showScreenLoader(`Uploading Hero ${isVideo ? "Video" : "Picture"}...`, "Please wait");
         try {
-          if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
-            S.showToast(`Uploading hero ${isVideo ? "video" : "picture"} to Cloudinary CDN...`);
-          }
           const url = await S.uploadMediaWithFallback(
             file,
             isVideo ? "video" : "image",
@@ -1655,6 +1743,8 @@
           );
         } catch (err) {
           S.showToast(err.message || "Hero media upload failed");
+        } finally {
+          S.hideScreenLoader();
         }
       });
     }
@@ -1674,29 +1764,35 @@
           S.showToast("Please add a picture/video URL or upload a file.");
           return;
         }
-        try {
-          if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
-            S.showToast("Live backend server is required to save hero slides.");
-            return;
-          }
-          if (editingId) {
-            const res = await window.BMAPI.updateHeroSlide(editingId, payload);
-            S.state.heroSlides = S.state.heroSlides.map((s) =>
-              s.id === editingId ? res.slide : s
-            );
-            S.showToast("Hero slide updated!");
-          } else {
-            const res = await window.BMAPI.createHeroSlide(payload);
-            S.state.heroSlides.push(res.slide);
-            S.showToast("Hero slide added to website!");
-          }
-          S.saveToStorage(S.STORAGE_KEYS.HERO_SLIDES, S.state.heroSlides);
-          if (S.renderHeroCarousel) S.renderHeroCarousel();
-          renderAdminHeroSlides();
-          resetHeroSlideForm();
-        } catch (err) {
-          S.showToast(err.message || "Failed to save hero slide");
+        if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+          S.showToast("Live backend server is required to save hero slides.");
+          return;
         }
+        await S.withActionLoader(
+          el.heroSlideForm,
+          { buttonText: "Saving Slide...", title: "Saving Hero Slide...", sub: "Please wait" },
+          async () => {
+            try {
+              if (editingId) {
+                const res = await window.BMAPI.updateHeroSlide(editingId, payload);
+                S.state.heroSlides = S.state.heroSlides.map((s) =>
+                  s.id === editingId ? res.slide : s
+                );
+                S.showToast("Hero slide updated!");
+              } else {
+                const res = await window.BMAPI.createHeroSlide(payload);
+                S.state.heroSlides.push(res.slide);
+                S.showToast("Hero slide added to website!");
+              }
+              S.saveToStorage(S.STORAGE_KEYS.HERO_SLIDES, S.state.heroSlides);
+              if (S.renderHeroCarousel) S.renderHeroCarousel();
+              renderAdminHeroSlides();
+              resetHeroSlideForm();
+            } catch (err) {
+              S.showToast(err.message || "Failed to save hero slide");
+            }
+          }
+        );
       });
 
       el.heroSlideCancelBtn.addEventListener("click", resetHeroSlideForm);
@@ -1721,74 +1817,92 @@
         }
         if (delBtn) {
           const id = delBtn.dataset.delHero;
-          try {
-            if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
-              S.showToast("Live backend server is required.");
-              return;
-            }
-            await window.BMAPI.deleteHeroSlide(id);
-            S.state.heroSlides = S.state.heroSlides.filter((s) => s.id !== id);
-            S.saveToStorage(S.STORAGE_KEYS.HERO_SLIDES, S.state.heroSlides);
-            if (S.renderHeroCarousel) S.renderHeroCarousel();
-            renderAdminHeroSlides();
-            resetHeroSlideForm();
-            S.showToast("Hero slide deleted");
-          } catch (err) {
-            S.showToast(err.message || "Failed to delete hero slide");
+          if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+            S.showToast("Live backend server is required.");
+            return;
           }
+          await S.withActionLoader(
+            delBtn,
+            { buttonText: "...", title: "Deleting Hero Slide...", sub: "Please wait" },
+            async () => {
+              try {
+                await window.BMAPI.deleteHeroSlide(id);
+                S.state.heroSlides = S.state.heroSlides.filter((s) => s.id !== id);
+                S.saveToStorage(S.STORAGE_KEYS.HERO_SLIDES, S.state.heroSlides);
+                if (S.renderHeroCarousel) S.renderHeroCarousel();
+                renderAdminHeroSlides();
+                resetHeroSlideForm();
+                S.showToast("Hero slide deleted");
+              } catch (err) {
+                S.showToast(err.message || "Failed to delete hero slide");
+              }
+            }
+          );
         }
       });
 
-      el.heroResetSlidesBtn.addEventListener("click", async () => {
-        try {
-          if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) return;
-          await window.BMAPI.resetHeroSlides();
-          S.state.heroSlides = [...(S.DEFAULT_HERO_SLIDES || [])];
-          S.saveToStorage(S.STORAGE_KEYS.HERO_SLIDES, S.state.heroSlides);
-          if (S.renderHeroCarousel) S.renderHeroCarousel();
-          renderAdminHeroSlides();
-          resetHeroSlideForm();
-          S.showToast("Default hero showcase restored!");
-        } catch (err) {
-          S.showToast(err.message || "Failed to restore defaults");
-        }
-      });
+      el.heroResetSlidesBtn.addEventListener("click", () =>
+        S.withActionLoader(
+          el.heroResetSlidesBtn,
+          { buttonText: "Restoring...", title: "Restoring Hero Showcase...", sub: "Please wait" },
+          async () => {
+            try {
+              if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) return;
+              await window.BMAPI.resetHeroSlides();
+              S.state.heroSlides = [...(S.DEFAULT_HERO_SLIDES || [])];
+              S.saveToStorage(S.STORAGE_KEYS.HERO_SLIDES, S.state.heroSlides);
+              if (S.renderHeroCarousel) S.renderHeroCarousel();
+              renderAdminHeroSlides();
+              resetHeroSlideForm();
+              S.showToast("Default hero showcase restored!");
+            } catch (err) {
+              S.showToast(err.message || "Failed to restore defaults");
+            }
+          }
+        )
+      );
     }
 
     el.adminAddProductForm.addEventListener("submit", handleSaveProduct);
     el.adminCancelEditBtn.addEventListener("click", resetAdminProductForm);
     el.adminInvSearch.addEventListener("input", renderAdminInventory);
 
-    el.resetDemoDataBtn.addEventListener("click", async () => {
-      if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-        try {
-          await window.BMAPI.seedDefaults(true);
-          const cat = await window.BMAPI.getCatalog();
-          S.state.products = cat.products || [];
-          S.state.brands = cat.brands || [];
-          S.state.categories = cat.categories || [];
-        } catch (err) {
-          S.showToast(err.message || "Seed failed");
-          return;
-        }
-      } else {
-        S.state.products = structuredClone(window.BM_DEFAULTS.products);
-        S.state.brands = structuredClone(window.BM_DEFAULTS.brands);
-        S.state.categories = structuredClone(window.BM_DEFAULTS.categories);
-        if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-          try { await window.BMFirebase.seedDefaultsIfEmpty(true); } catch {}
-        }
-      }
+    el.resetDemoDataBtn.addEventListener("click", () =>
+      S.withActionLoader(
+        el.resetDemoDataBtn,
+        { buttonText: "Restoring...", title: "Restoring Demo Catalog...", sub: "Please wait" },
+        async () => {
+          if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+            try {
+              await window.BMAPI.seedDefaults(true);
+              const cat = await window.BMAPI.getCatalog();
+              S.state.products = cat.products || [];
+              S.state.brands = cat.brands || [];
+              S.state.categories = cat.categories || [];
+            } catch (err) {
+              S.showToast(err.message || "Seed failed");
+              return;
+            }
+          } else {
+            S.state.products = structuredClone(window.BM_DEFAULTS.products);
+            S.state.brands = structuredClone(window.BM_DEFAULTS.brands);
+            S.state.categories = structuredClone(window.BM_DEFAULTS.categories);
+            if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+              try { await window.BMFirebase.seedDefaultsIfEmpty(true); } catch {}
+            }
+          }
 
-      S.saveToStorage(S.STORAGE_KEYS.PRODUCTS, S.state.products);
-      S.saveToStorage(S.STORAGE_KEYS.BRANDS, S.state.brands);
-      S.saveToStorage(S.STORAGE_KEYS.CATEGORIES, S.state.categories);
-      S.renderBrands();
-      S.renderCategories();
-      S.renderCatalog();
-      renderAdminDashboard();
-      S.showToast("Demo catalog restored!");
-    });
+          S.saveToStorage(S.STORAGE_KEYS.PRODUCTS, S.state.products);
+          S.saveToStorage(S.STORAGE_KEYS.BRANDS, S.state.brands);
+          S.saveToStorage(S.STORAGE_KEYS.CATEGORIES, S.state.categories);
+          S.renderBrands();
+          S.renderCategories();
+          S.renderCatalog();
+          renderAdminDashboard();
+          S.showToast("Demo catalog restored!");
+        }
+      )
+    );
 
     el.adminInventoryList.addEventListener("click", async (e) => {
       const edit = e.target.closest("[data-admin-edit]");
@@ -1796,21 +1910,27 @@
       if (edit) startEditProduct(edit.dataset.adminEdit);
       if (del) {
         const delId = del.dataset.adminDel;
-        try {
-          if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-            await window.BMAPI.deleteProduct(delId);
-          } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-            await window.BMFirebase.deleteProduct(delId);
+        await S.withActionLoader(
+          del,
+          { buttonText: "...", title: "Deleting Product...", sub: "Please wait" },
+          async () => {
+            try {
+              if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+                await window.BMAPI.deleteProduct(delId);
+              } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+                await window.BMFirebase.deleteProduct(delId);
+              }
+            } catch (err) {
+              S.showToast(err.message || "Failed to delete product");
+              return;
+            }
+            S.state.products = S.state.products.filter((p) => p.id !== delId);
+            S.saveToStorage(S.STORAGE_KEYS.PRODUCTS, S.state.products);
+            S.renderCatalog();
+            renderAdminDashboard();
+            S.showToast("Product deleted");
           }
-        } catch (err) {
-          S.showToast(err.message || "Failed to delete product");
-          return;
-        }
-        S.state.products = S.state.products.filter((p) => p.id !== delId);
-        S.saveToStorage(S.STORAGE_KEYS.PRODUCTS, S.state.products);
-        S.renderCatalog();
-        renderAdminDashboard();
-        S.showToast("Product deleted");
+        );
       }
     });
 
@@ -1821,21 +1941,27 @@
       if (!sel) return;
       const order = S.state.orders.find((o) => o.orderId === sel.dataset.orderStatus);
       if (order) {
-        try {
-          if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-            await window.BMAPI.updateOrderStatus(order.orderId, sel.value);
-          } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-            await window.BMFirebase.updateOrderStatus(order.orderId, sel.value);
+        await S.withActionLoader(
+          sel,
+          { title: "Updating Order Status...", sub: "Please wait", restoreButton: false },
+          async () => {
+            try {
+              if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+                await window.BMAPI.updateOrderStatus(order.orderId, sel.value);
+              } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+                await window.BMFirebase.updateOrderStatus(order.orderId, sel.value);
+              }
+            } catch (err) {
+              S.showToast(err.message || "Failed to update order status");
+              renderAdminOrders();
+              return;
+            }
+            order.status = sel.value;
+            S.savePrivateToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
+            renderAdminDashboard();
+            S.showToast(`Order ${order.orderId} marked as ${sel.value}`);
           }
-        } catch (err) {
-          S.showToast(err.message || "Failed to update order status");
-          renderAdminOrders();
-          return;
-        }
-        order.status = sel.value;
-        S.savePrivateToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
-        renderAdminDashboard();
-        S.showToast(`Order ${order.orderId} marked as ${sel.value}`);
+        );
       }
     });
     el.adminOrdersList.addEventListener("click", async (e) => {
@@ -1853,20 +1979,26 @@
       const del = e.target.closest("[data-order-del]");
       if (!del) return;
       const orderId = del.dataset.orderDel;
-      try {
-        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-          await window.BMAPI.deleteOrder(orderId);
-        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-          await window.BMFirebase.deleteOrder(orderId);
+      await S.withActionLoader(
+        del,
+        { buttonText: "...", title: "Removing Order...", sub: "Please wait" },
+        async () => {
+          try {
+            if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+              await window.BMAPI.deleteOrder(orderId);
+            } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+              await window.BMFirebase.deleteOrder(orderId);
+            }
+          } catch (err) {
+            S.showToast(err.message || "Failed to delete order");
+            return;
+          }
+          S.state.orders = S.state.orders.filter((o) => o.orderId !== orderId);
+          S.savePrivateToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
+          renderAdminDashboard();
+          S.showToast("Order removed");
         }
-      } catch (err) {
-        S.showToast(err.message || "Failed to delete order");
-        return;
-      }
-      S.state.orders = S.state.orders.filter((o) => o.orderId !== orderId);
-      S.savePrivateToStorage(S.STORAGE_KEYS.ORDERS, S.state.orders);
-      renderAdminDashboard();
-      S.showToast("Order removed");
+      );
     });
 
     if (el.adminReviewsList) {
@@ -1879,16 +2011,22 @@
         const delBtn = e.target.closest("[data-del-review]");
         if (!delBtn) return;
         const reviewId = delBtn.dataset.delReview;
-        try {
-          if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-            await window.BMAPI.deleteReview(reviewId);
+        await S.withActionLoader(
+          delBtn,
+          { buttonText: "...", title: "Deleting Review...", sub: "Please wait" },
+          async () => {
+            try {
+              if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+                await window.BMAPI.deleteReview(reviewId);
+              }
+              S.state.reviews = (S.state.reviews || []).filter((r) => r.id !== reviewId);
+              renderAdminDashboard();
+              S.showToast("Review deleted");
+            } catch (err) {
+              S.showToast(err.message || "Failed to delete review");
+            }
           }
-          S.state.reviews = (S.state.reviews || []).filter((r) => r.id !== reviewId);
-          renderAdminDashboard();
-          S.showToast("Review deleted");
-        } catch (err) {
-          S.showToast(err.message || "Failed to delete review");
-        }
+        );
       });
     }
 
@@ -1902,43 +2040,55 @@
         return;
       }
       const brandObj = { name, tagline: "Partner Brand", order: S.state.brands.length };
-      try {
-        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-          await window.BMAPI.saveBrand(brandObj);
-        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-          await window.BMFirebase.saveBrand(brandObj, S.state.brands.length);
+      await S.withActionLoader(
+        el.addBrandForm,
+        { buttonText: "Adding...", title: "Adding Brand...", sub: "Please wait" },
+        async () => {
+          try {
+            if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+              await window.BMAPI.saveBrand(brandObj);
+            } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+              await window.BMFirebase.saveBrand(brandObj, S.state.brands.length);
+            }
+          } catch (err) {
+            S.showToast(err.message || "Failed to add brand");
+            return;
+          }
+          S.state.brands.push(brandObj);
+          S.saveToStorage(S.STORAGE_KEYS.BRANDS, S.state.brands);
+          el.newBrandName.value = "";
+          S.renderBrands();
+          renderAdminDashboard();
+          S.showToast(`Brand "${name}" added!`);
         }
-      } catch (err) {
-        S.showToast(err.message || "Failed to add brand");
-        return;
-      }
-      S.state.brands.push(brandObj);
-      S.saveToStorage(S.STORAGE_KEYS.BRANDS, S.state.brands);
-      el.newBrandName.value = "";
-      S.renderBrands();
-      renderAdminDashboard();
-      S.showToast(`Brand "${name}" added!`);
+      );
     });
 
     el.adminBrandsCloud.addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-del-brand]");
       if (!btn) return;
       const name = btn.dataset.delBrand;
-      try {
-        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-          await window.BMAPI.deleteBrand(name);
-        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-          await window.BMFirebase.deleteBrand(name);
+      await S.withActionLoader(
+        btn,
+        { buttonText: "...", title: "Removing Brand...", sub: "Please wait" },
+        async () => {
+          try {
+            if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+              await window.BMAPI.deleteBrand(name);
+            } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+              await window.BMFirebase.deleteBrand(name);
+            }
+          } catch (err) {
+            S.showToast(err.message || "Failed to remove brand");
+            return;
+          }
+          S.state.brands = S.state.brands.filter((b) => b.name !== name);
+          S.saveToStorage(S.STORAGE_KEYS.BRANDS, S.state.brands);
+          S.renderBrands();
+          renderAdminDashboard();
+          S.showToast("Brand removed");
         }
-      } catch (err) {
-        S.showToast(err.message || "Failed to remove brand");
-        return;
-      }
-      S.state.brands = S.state.brands.filter((b) => b.name !== name);
-      S.saveToStorage(S.STORAGE_KEYS.BRANDS, S.state.brands);
-      S.renderBrands();
-      renderAdminDashboard();
-      S.showToast("Brand removed");
+      );
     });
 
     el.addCategoryForm.addEventListener("submit", async (e) => {
@@ -1955,43 +2105,55 @@
         image: "assets/images/stitched-emerald.jpg",
         order: S.state.categories.length
       };
-      try {
-        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-          await window.BMAPI.saveCategory(catObj);
-        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-          await window.BMFirebase.saveCategory(catObj, S.state.categories.length);
+      await S.withActionLoader(
+        el.addCategoryForm,
+        { buttonText: "Adding...", title: "Adding Category...", sub: "Please wait" },
+        async () => {
+          try {
+            if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+              await window.BMAPI.saveCategory(catObj);
+            } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+              await window.BMFirebase.saveCategory(catObj, S.state.categories.length);
+            }
+          } catch (err) {
+            S.showToast(err.message || "Failed to add category");
+            return;
+          }
+          S.state.categories.push(catObj);
+          S.saveToStorage(S.STORAGE_KEYS.CATEGORIES, S.state.categories);
+          el.newCategoryName.value = "";
+          S.renderCategories();
+          renderAdminDashboard();
+          S.showToast(`Category "${name}" added!`);
         }
-      } catch (err) {
-        S.showToast(err.message || "Failed to add category");
-        return;
-      }
-      S.state.categories.push(catObj);
-      S.saveToStorage(S.STORAGE_KEYS.CATEGORIES, S.state.categories);
-      el.newCategoryName.value = "";
-      S.renderCategories();
-      renderAdminDashboard();
-      S.showToast(`Category "${name}" added!`);
+      );
     });
 
     el.adminCategoriesCloud.addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-del-cat]");
       if (!btn) return;
       const name = btn.dataset.delCat;
-      try {
-        if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-          await window.BMAPI.deleteCategory(name);
-        } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
-          await window.BMFirebase.deleteCategory(name);
+      await S.withActionLoader(
+        btn,
+        { buttonText: "...", title: "Removing Category...", sub: "Please wait" },
+        async () => {
+          try {
+            if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
+              await window.BMAPI.deleteCategory(name);
+            } else if (window.BMFirebase && window.BMFirebase.isEnabled()) {
+              await window.BMFirebase.deleteCategory(name);
+            }
+          } catch (err) {
+            S.showToast(err.message || "Failed to remove category");
+            return;
+          }
+          S.state.categories = S.state.categories.filter((c) => c.name !== name);
+          S.saveToStorage(S.STORAGE_KEYS.CATEGORIES, S.state.categories);
+          S.renderCategories();
+          renderAdminDashboard();
+          S.showToast("Category removed");
         }
-      } catch (err) {
-        S.showToast(err.message || "Failed to remove category");
-        return;
-      }
-      S.state.categories = S.state.categories.filter((c) => c.name !== name);
-      S.saveToStorage(S.STORAGE_KEYS.CATEGORIES, S.state.categories);
-      S.renderCategories();
-      renderAdminDashboard();
-      S.showToast("Category removed");
+      );
     });
 
     // Top Announcement Bar CRUD (Edit, Add, Delete, Hide, Restore)
@@ -2005,21 +2167,27 @@
           : [];
         const editIdxRaw = el.editingAnnouncementIdx.value;
         const isEdit = editIdxRaw !== "";
-        if (isEdit) {
-          const idx = Number(editIdxRaw);
-          if (idx >= 0 && idx < currentItems.length) currentItems[idx] = text;
-        } else {
-          if (currentItems.length >= 6) {
-            S.showToast("Maximum 6 announcement lines allowed");
-            return;
-          }
-          currentItems.push(text);
+        if (!isEdit && currentItems.length >= 6) {
+          S.showToast("Maximum 6 announcement lines allowed");
+          return;
         }
-        await persistAnnouncement(
-          { enabled: true, items: currentItems },
-          isEdit ? "Top announcement updated!" : "Announcement line added!"
+        await S.withActionLoader(
+          el.announcementForm,
+          { buttonText: "Saving...", title: "Saving Announcement...", sub: "Please wait" },
+          async () => {
+            if (isEdit) {
+              const idx = Number(editIdxRaw);
+              if (idx >= 0 && idx < currentItems.length) currentItems[idx] = text;
+            } else {
+              currentItems.push(text);
+            }
+            await persistAnnouncement(
+              { enabled: true, items: currentItems },
+              isEdit ? "Top announcement updated!" : "Announcement line added!"
+            );
+            resetAnnouncementForm();
+          }
         );
-        resetAnnouncementForm();
       });
 
       el.announcementCancelEditBtn.addEventListener("click", resetAnnouncementForm);
@@ -2046,29 +2214,47 @@
         if (delBtn) {
           const idx = Number(delBtn.dataset.delAnn);
           const nextItems = currentItems.filter((_, i) => i !== idx);
-          resetAnnouncementForm();
-          await persistAnnouncement(
-            { enabled: nextItems.length > 0, items: nextItems },
-            nextItems.length ? "Announcement line deleted" : "Top announcement bar deleted"
+          await S.withActionLoader(
+            delBtn,
+            { buttonText: "...", title: "Deleting Announcement...", sub: "Please wait" },
+            async () => {
+              resetAnnouncementForm();
+              await persistAnnouncement(
+                { enabled: nextItems.length > 0, items: nextItems },
+                nextItems.length ? "Announcement line deleted" : "Top announcement bar deleted"
+              );
+            }
           );
         }
       });
 
-      el.announcementDeleteAllBtn.addEventListener("click", async () => {
-        resetAnnouncementForm();
-        await persistAnnouncement({ enabled: false, items: [] }, "Top announcement bar deleted");
-      });
+      el.announcementDeleteAllBtn.addEventListener("click", () =>
+        S.withActionLoader(
+          el.announcementDeleteAllBtn,
+          { buttonText: "Deleting...", title: "Removing Announcement Bar...", sub: "Please wait" },
+          async () => {
+            resetAnnouncementForm();
+            await persistAnnouncement({ enabled: false, items: [] }, "Top announcement bar deleted");
+          }
+        )
+      );
 
-      el.announcementResetBtn.addEventListener("click", async () => {
-        resetAnnouncementForm();
-        await persistAnnouncement(
-          {
-            enabled: true,
-            items: [...(S.DEFAULT_ANNOUNCEMENT?.items || [])]
-          },
-          "Default top announcement restored!"
-        );
-      });
+      el.announcementResetBtn.addEventListener("click", () =>
+        S.withActionLoader(
+          el.announcementResetBtn,
+          { buttonText: "Restoring...", title: "Restoring Announcements...", sub: "Please wait" },
+          async () => {
+            resetAnnouncementForm();
+            await persistAnnouncement(
+              {
+                enabled: true,
+                items: [...(S.DEFAULT_ANNOUNCEMENT?.items || [])]
+              },
+              "Default top announcement restored!"
+            );
+          }
+        )
+      );
     }
 
     // Promo Codes CRUD & Delivery Settings
@@ -2094,30 +2280,32 @@
 
         const current = Array.isArray(S.state.promoCodes) ? [...S.state.promoCodes] : [];
         const editingOriginal = el.editingPromoCodeOriginal.value;
-
-        if (editingOriginal) {
-          if (
-            code !== editingOriginal &&
-            current.some((p) => p.code === code)
-          ) {
-            S.showToast(`Promo code "${code}" already exists.`);
-            return;
-          }
-          const updated = current.map((p) =>
-            p.code === editingOriginal ? { ...p, code, type, value } : p
-          );
-          await persistPromos(updated, `Promo code "${code}" updated!`);
-        } else {
-          if (current.some((p) => p.code === code)) {
-            S.showToast(`Promo code "${code}" already exists.`);
-            return;
-          }
-          await persistPromos(
-            [...current, { code, type, value, active: true }],
-            `Promo code "${code}" created!`
-          );
+        if (
+          (editingOriginal && code !== editingOriginal && current.some((p) => p.code === code)) ||
+          (!editingOriginal && current.some((p) => p.code === code))
+        ) {
+          S.showToast(`Promo code "${code}" already exists.`);
+          return;
         }
-        resetPromoForm();
+
+        await S.withActionLoader(
+          el.promoCodeForm,
+          { buttonText: "Saving...", title: "Saving Promo Code...", sub: "Please wait" },
+          async () => {
+            if (editingOriginal) {
+              const updated = current.map((p) =>
+                p.code === editingOriginal ? { ...p, code, type, value } : p
+              );
+              await persistPromos(updated, `Promo code "${code}" updated!`);
+            } else {
+              await persistPromos(
+                [...current, { code, type, value, active: true }],
+                `Promo code "${code}" created!`
+              );
+            }
+            resetPromoForm();
+          }
+        );
       });
 
       el.promoCancelEditBtn.addEventListener("click", resetPromoForm);
@@ -2134,9 +2322,14 @@
             p.code === code ? { ...p, active: p.active === false } : p
           );
           const target = next.find((p) => p.code === code);
-          await persistPromos(
-            next,
-            target && target.active ? `Promo "${code}" activated` : `Promo "${code}" paused`
+          await S.withActionLoader(
+            toggleBtn,
+            { buttonText: "...", title: "Updating Promo Code...", sub: "Please wait" },
+            () =>
+              persistPromos(
+                next,
+                target && target.active ? `Promo "${code}" activated` : `Promo "${code}" paused`
+              )
           );
           return;
         }
@@ -2159,8 +2352,14 @@
         if (delBtn) {
           const code = delBtn.dataset.delPromo;
           const next = current.filter((p) => p.code !== code);
-          resetPromoForm();
-          await persistPromos(next, `Promo code "${code}" deleted`);
+          await S.withActionLoader(
+            delBtn,
+            { buttonText: "...", title: "Deleting Promo Code...", sub: "Please wait" },
+            async () => {
+              resetPromoForm();
+              await persistPromos(next, `Promo code "${code}" deleted`);
+            }
+          );
         }
       });
     }
@@ -2170,19 +2369,25 @@
         e.preventDefault();
         const freeThreshold = Math.round(Number(el.shippingThresholdInput.value));
         const standardFee = Math.round(Number(el.shippingFeeInput.value));
-        try {
-          if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
-            S.showToast("Live backend server is required to save delivery settings.");
-            return;
-          }
-          const res = await window.BMAPI.saveShippingSettings({ freeThreshold, standardFee });
-          S.state.shippingSettings = res.shipping;
-          S.saveToStorage(S.STORAGE_KEYS.SHIPPING, res.shipping);
-          if (S.renderCart) S.renderCart();
-          S.showToast("Delivery settings saved!");
-        } catch (err) {
-          S.showToast(err.message || "Failed to save delivery settings");
+        if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+          S.showToast("Live backend server is required to save delivery settings.");
+          return;
         }
+        await S.withActionLoader(
+          el.shippingSettingsForm,
+          { buttonText: "Saving...", title: "Saving Delivery Settings...", sub: "Please wait" },
+          async () => {
+            try {
+              const res = await window.BMAPI.saveShippingSettings({ freeThreshold, standardFee });
+              S.state.shippingSettings = res.shipping;
+              S.saveToStorage(S.STORAGE_KEYS.SHIPPING, res.shipping);
+              if (S.renderCart) S.renderCart();
+              S.showToast("Delivery settings saved!");
+            } catch (err) {
+              S.showToast(err.message || "Failed to save delivery settings");
+            }
+          }
+        );
       });
     }
 
@@ -2211,18 +2416,24 @@
           S.showToast("Easypaisa mobile number must be exactly 11 digits.");
           return;
         }
-        try {
-          if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
-            S.showToast("Live backend server is required to save payment accounts.");
-            return;
-          }
-          const res = await window.BMAPI.savePaymentAccounts(payload);
-          S.state.paymentAccounts = res.paymentAccounts || payload;
-          S.saveToStorage(S.STORAGE_KEYS.PAYMENT_ACCOUNTS, S.state.paymentAccounts);
-          S.showToast("JazzCash / Easypaisa & Bank accounts saved!");
-        } catch (err) {
-          S.showToast(err.message || "Failed to save payment accounts");
+        if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+          S.showToast("Live backend server is required to save payment accounts.");
+          return;
         }
+        await S.withActionLoader(
+          el.paymentAccountsForm,
+          { buttonText: "Saving...", title: "Saving Payment Accounts...", sub: "Please wait" },
+          async () => {
+            try {
+              const res = await window.BMAPI.savePaymentAccounts(payload);
+              S.state.paymentAccounts = res.paymentAccounts || payload;
+              S.saveToStorage(S.STORAGE_KEYS.PAYMENT_ACCOUNTS, S.state.paymentAccounts);
+              S.showToast("JazzCash / Easypaisa & Bank accounts saved!");
+            } catch (err) {
+              S.showToast(err.message || "Failed to save payment accounts");
+            }
+          }
+        );
       });
     }
   }

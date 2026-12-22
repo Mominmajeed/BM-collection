@@ -444,6 +444,83 @@
       .replace(/"/g, "&quot;");
   }
 
+  let activeLoaderDepth = 0;
+
+  function showScreenLoader(title = "Please wait...", sub = "Processing your request") {
+    activeLoaderDepth += 1;
+    const overlay = document.getElementById("globalLoaderOverlay");
+    const tEl = document.getElementById("globalLoaderTitle");
+    const sEl = document.getElementById("globalLoaderSub");
+    if (tEl) tEl.textContent = title;
+    if (sEl) sEl.textContent = sub;
+    if (overlay) overlay.classList.remove("hidden");
+  }
+
+  function hideScreenLoader(force = false) {
+    activeLoaderDepth = force ? 0 : Math.max(0, activeLoaderDepth - 1);
+    if (activeLoaderDepth === 0) {
+      const overlay = document.getElementById("globalLoaderOverlay");
+      if (overlay) overlay.classList.add("hidden");
+    }
+  }
+
+  async function withActionLoader(target, opts, fn) {
+    if (typeof opts === "function") {
+      fn = opts;
+      opts = {};
+    }
+    const options = opts || {};
+    const lockNode = target || document.body;
+    if (lockNode.dataset.bmLoading === "1") return undefined;
+
+    let btn = null;
+    if (target && target.tagName === "FORM") {
+      btn = target.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+    } else if (target && (target.tagName === "BUTTON" || target.tagName === "A" || target.tagName === "SELECT")) {
+      btn = target;
+    }
+    if (btn && btn.dataset.bmLoading === "1") return undefined;
+
+    lockNode.dataset.bmLoading = "1";
+    let origBtnText = "";
+    let origBtnDisabled = false;
+    if (btn) {
+      btn.dataset.bmLoading = "1";
+      origBtnDisabled = Boolean(btn.disabled);
+      origBtnText = btn.tagName === "INPUT" ? btn.value : btn.textContent;
+      btn.disabled = true;
+      btn.classList.add("is-loading");
+      if (options.buttonText && btn.tagName !== "SELECT") {
+        if (btn.tagName === "INPUT") btn.value = options.buttonText;
+        else btn.textContent = options.buttonText;
+      }
+    }
+
+    const useScreen = options.screen !== false;
+    if (useScreen) {
+      showScreenLoader(
+        options.title || "Please wait...",
+        options.sub || "Processing your request"
+      );
+    }
+
+    try {
+      return await fn();
+    } finally {
+      if (useScreen) hideScreenLoader();
+      delete lockNode.dataset.bmLoading;
+      if (btn) {
+        delete btn.dataset.bmLoading;
+        btn.classList.remove("is-loading");
+        btn.disabled = origBtnDisabled;
+        if (options.restoreButton !== false && btn.tagName !== "SELECT" && origBtnText) {
+          if (btn.tagName === "INPUT") btn.value = origBtnText;
+          else btn.textContent = origBtnText;
+        }
+      }
+    }
+  }
+
   function showToast(message) {
     const toast = document.createElement("div");
     toast.className = "toast";
@@ -2217,104 +2294,114 @@
       return;
     }
 
-    if (!checkoutSessionToken) {
-      try {
-        const tRes = await window.BMAPI.getCheckoutToken();
-        checkoutSessionToken = tRes?.checkoutToken || "";
-      } catch {}
-    }
+    await withActionLoader(
+      el.checkoutForm,
+      {
+        buttonText: "Confirming Order...",
+        title: "Confirming Your Order...",
+        sub: "Please wait while we verify and save your order"
+      },
+      async () => {
+        if (!checkoutSessionToken) {
+          try {
+            const tRes = await window.BMAPI.getCheckoutToken();
+            checkoutSessionToken = tRes?.checkoutToken || "";
+          } catch {}
+        }
 
-    let createdOrder;
-    try {
-      const res = await window.BMAPI.placeOrder({
-        items: verifiedItems.map((i) => ({ id: i.id, size: i.size, qty: i.qty })),
-        promoCode: state.promoCode,
-        customer,
-        phone,
-        city,
-        payment,
-        paymentTxnId,
-        paymentProofImage: payment !== "Cash on Delivery (COD)" ? checkoutProofDataUrl : "",
-        checkoutToken: checkoutSessionToken,
-        website,
-        address,
-        notes
-      });
-      checkoutSessionToken = "";
-      createdOrder = res.order;
-      if (res.claimToken && createdOrder && createdOrder.orderId) {
-        const claims = loadFromStorage(STORAGE_KEYS.GUEST_CLAIMS, []);
-        const nextClaims = [
-          ...claims.filter((c) => c && c.orderId !== createdOrder.orderId),
-          { orderId: createdOrder.orderId, claimToken: res.claimToken }
-        ].slice(-20);
-        saveToStorage(STORAGE_KEYS.GUEST_CLAIMS, nextClaims);
+        let createdOrder;
+        try {
+          const res = await window.BMAPI.placeOrder({
+            items: verifiedItems.map((i) => ({ id: i.id, size: i.size, qty: i.qty })),
+            promoCode: state.promoCode,
+            customer,
+            phone,
+            city,
+            payment,
+            paymentTxnId,
+            paymentProofImage: payment !== "Cash on Delivery (COD)" ? checkoutProofDataUrl : "",
+            checkoutToken: checkoutSessionToken,
+            website,
+            address,
+            notes
+          });
+          checkoutSessionToken = "";
+          createdOrder = res.order;
+          if (res.claimToken && createdOrder && createdOrder.orderId) {
+            const claims = loadFromStorage(STORAGE_KEYS.GUEST_CLAIMS, []);
+            const nextClaims = [
+              ...claims.filter((c) => c && c.orderId !== createdOrder.orderId),
+              { orderId: createdOrder.orderId, claimToken: res.claimToken }
+            ].slice(-20);
+            saveToStorage(STORAGE_KEYS.GUEST_CLAIMS, nextClaims);
+          }
+        } catch (err) {
+          checkoutSessionToken = "";
+          window.BMAPI.getCheckoutToken()
+            .then((r) => {
+              checkoutSessionToken = r?.checkoutToken || "";
+            })
+            .catch(() => {});
+          showToast(err.message || "Order submission failed");
+          return;
+        }
+
+        const orderId = createdOrder.orderId;
+        const total = createdOrder.total;
+        const isPrepaidOrder = createdOrder.payment !== "Cash on Delivery (COD)";
+
+        if (!state.orders.some((o) => o.orderId === orderId)) {
+          state.orders.unshift(createdOrder);
+        }
+
+        const waSummary = createdOrder.items
+          .map((i) => `- ${i.brand} | ${i.title} (${i.size}) x${i.qty} = ${formatPKR(i.price * i.qty)}`)
+          .join("\n");
+        const tidLine = createdOrder.paymentTxnId ? `\nTransaction ID (TID): ${createdOrder.paymentTxnId}` : "";
+        const waText = `Assalam-o-Alaikum BM Collection! New Order *${orderId}*\nName: ${createdOrder.customer}\nPhone: ${createdOrder.phone}\nCity: ${createdOrder.city}\nAddress: ${createdOrder.address}\nPayment: ${createdOrder.payment}${tidLine}\n\nItems:\n${waSummary}\n\nTotal: ${formatPKR(total)}`;
+
+        state.cart = [];
+        state.promoApplied = false;
+        state.promoCode = "";
+        state.promoLabel = null;
+        state.serverQuote = null;
+        checkoutProofDataUrl = "";
+        if (el.promoCodeInput) el.promoCodeInput.value = "";
+        if (el.custTxnId) el.custTxnId.value = "";
+        if (el.custPaymentProofFile) el.custPaymentProofFile.value = "";
+        renderProofPreview();
+        saveToStorage(STORAGE_KEYS.CART, state.cart);
+        renderCart();
+
+        el.checkoutFormContainer.classList.add("hidden");
+        el.orderSuccessContainer.classList.remove("hidden");
+        el.orderSuccessContainer.innerHTML = `
+          <div class="success-icon">✓</div>
+          <span class="eyebrow">Order Confirmed</span>
+          <h2>Thank You, ${escapeHtml(createdOrder.customer)}!</h2>
+          <p style="margin: 0.6rem 0 1.1rem; color: var(--ink-secondary);">
+            Your order <strong>${escapeHtml(orderId)}</strong> for <strong>${formatPKR(total)}</strong> (${escapeHtml(createdOrder.payment)}) has been verified and saved for delivery to <strong>${escapeHtml(createdOrder.city)}</strong>.
+            ${createdOrder.paymentTxnId ? `<br/>TID recorded: <strong>${escapeHtml(createdOrder.paymentTxnId)}</strong>` : ""}
+            ${isPrepaidOrder && !createdOrder.paymentProofImage ? "<br/>Please share your payment screenshot on WhatsApp so we can verify and dispatch quickly." : ""}
+          </p>
+          <div style="display:flex; flex-direction:column; gap:0.65rem; max-width:340px; margin:0 auto;">
+            <a class="btn btn-whatsapp" target="_blank" rel="noopener" href="https://wa.me/${window.BM_DEFAULTS.whatsappNumber}?text=${encodeURIComponent(waText)}">${isPrepaidOrder ? "Send Payment Screenshot &amp; Receipt on WhatsApp" : "Send Order Receipt on WhatsApp"}</a>
+            <button class="btn btn-primary" id="viewMyOrdersAfterBtn">View in My Dashboard</button>
+            <button class="btn btn-outline" id="doneOrderBtn">Continue Shopping</button>
+          </div>
+        `;
+
+        document.getElementById("viewMyOrdersAfterBtn").addEventListener("click", () => {
+          el.checkoutForm.reset();
+          showView("user", { tab: "orders" });
+        });
+
+        document.getElementById("doneOrderBtn").addEventListener("click", () => {
+          el.checkoutForm.reset();
+          closeAllOverlays();
+        });
       }
-    } catch (err) {
-      checkoutSessionToken = "";
-      window.BMAPI.getCheckoutToken()
-        .then((r) => {
-          checkoutSessionToken = r?.checkoutToken || "";
-        })
-        .catch(() => {});
-      showToast(err.message || "Order submission failed");
-      return;
-    }
-
-    const orderId = createdOrder.orderId;
-    const total = createdOrder.total;
-    const isPrepaidOrder = createdOrder.payment !== "Cash on Delivery (COD)";
-
-    if (!state.orders.some((o) => o.orderId === orderId)) {
-      state.orders.unshift(createdOrder);
-    }
-
-    const waSummary = createdOrder.items
-      .map((i) => `- ${i.brand} | ${i.title} (${i.size}) x${i.qty} = ${formatPKR(i.price * i.qty)}`)
-      .join("\n");
-    const tidLine = createdOrder.paymentTxnId ? `\nTransaction ID (TID): ${createdOrder.paymentTxnId}` : "";
-    const waText = `Assalam-o-Alaikum BM Collection! New Order *${orderId}*\nName: ${createdOrder.customer}\nPhone: ${createdOrder.phone}\nCity: ${createdOrder.city}\nAddress: ${createdOrder.address}\nPayment: ${createdOrder.payment}${tidLine}\n\nItems:\n${waSummary}\n\nTotal: ${formatPKR(total)}`;
-
-    state.cart = [];
-    state.promoApplied = false;
-    state.promoCode = "";
-    state.promoLabel = null;
-    state.serverQuote = null;
-    checkoutProofDataUrl = "";
-    if (el.promoCodeInput) el.promoCodeInput.value = "";
-    if (el.custTxnId) el.custTxnId.value = "";
-    if (el.custPaymentProofFile) el.custPaymentProofFile.value = "";
-    renderProofPreview();
-    saveToStorage(STORAGE_KEYS.CART, state.cart);
-    renderCart();
-
-    el.checkoutFormContainer.classList.add("hidden");
-    el.orderSuccessContainer.classList.remove("hidden");
-    el.orderSuccessContainer.innerHTML = `
-      <div class="success-icon">✓</div>
-      <span class="eyebrow">Order Confirmed</span>
-      <h2>Thank You, ${escapeHtml(createdOrder.customer)}!</h2>
-      <p style="margin: 0.6rem 0 1.1rem; color: var(--ink-secondary);">
-        Your order <strong>${escapeHtml(orderId)}</strong> for <strong>${formatPKR(total)}</strong> (${escapeHtml(createdOrder.payment)}) has been verified and saved for delivery to <strong>${escapeHtml(createdOrder.city)}</strong>.
-        ${createdOrder.paymentTxnId ? `<br/>TID recorded: <strong>${escapeHtml(createdOrder.paymentTxnId)}</strong>` : ""}
-        ${isPrepaidOrder && !createdOrder.paymentProofImage ? "<br/>Please share your payment screenshot on WhatsApp so we can verify and dispatch quickly." : ""}
-      </p>
-      <div style="display:flex; flex-direction:column; gap:0.65rem; max-width:340px; margin:0 auto;">
-        <a class="btn btn-whatsapp" target="_blank" rel="noopener" href="https://wa.me/${window.BM_DEFAULTS.whatsappNumber}?text=${encodeURIComponent(waText)}">${isPrepaidOrder ? "Send Payment Screenshot &amp; Receipt on WhatsApp" : "Send Order Receipt on WhatsApp"}</a>
-        <button class="btn btn-primary" id="viewMyOrdersAfterBtn">View in My Dashboard</button>
-        <button class="btn btn-outline" id="doneOrderBtn">Continue Shopping</button>
-      </div>
-    `;
-
-    document.getElementById("viewMyOrdersAfterBtn").addEventListener("click", () => {
-      el.checkoutForm.reset();
-      showView("user", { tab: "orders" });
-    });
-
-    document.getElementById("doneOrderBtn").addEventListener("click", () => {
-      el.checkoutForm.reset();
-      closeAllOverlays();
-    });
+    );
   }
 
   // ========================================================================
@@ -2336,17 +2423,25 @@
 
     let order = null;
     if (window.BMAPI && window.BMAPI.isBackendDbReady()) {
-      try {
-        const res = await window.BMAPI.trackOrder(query, phone);
-        order = res.order;
-      } catch (err) {
-        el.trackOrderResult.innerHTML = `
-          <div class="active-filters-bar" style="margin-bottom:0;">
-            <span>${escapeHtml(err.message || "Order not found.")}</span>
-          </div>
-        `;
-        return;
-      }
+      let trackFailed = false;
+      await withActionLoader(
+        el.trackOrderForm,
+        { buttonText: "Checking...", title: "Checking Order Status...", sub: "Please wait" },
+        async () => {
+          try {
+            const res = await window.BMAPI.trackOrder(query, phone);
+            order = res.order;
+          } catch (err) {
+            trackFailed = true;
+            el.trackOrderResult.innerHTML = `
+              <div class="active-filters-bar" style="margin-bottom:0;">
+                <span>${escapeHtml(err.message || "Order not found.")}</span>
+              </div>
+            `;
+          }
+        }
+      );
+      if (trackFailed) return;
     }
 
     if (!order) {
@@ -2674,32 +2769,40 @@
       if (dec) updateCartQty(Number(dec.dataset.cartDec), -1);
       if (rem) removeCartItem(Number(rem.dataset.cartRemove));
     });
-    el.applyPromoBtn.addEventListener("click", async () => {
-      const code = el.promoCodeInput.value.trim().toUpperCase();
-      if (!code) {
-        state.promoCode = "";
-        state.promoApplied = false;
-        state.promoLabel = null;
-        await syncServerQuote();
-        showToast("Promo code cleared");
-        return;
-      }
-      if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
-        showToast("Promo verification requires the live backend server.");
-        return;
-      }
-      state.promoCode = code;
-      const quote = await syncServerQuote();
-      if (quote && quote.promoApplied) {
-        showToast(`Promo applied: ${quote.promoLabel}!`);
-      } else {
-        state.promoCode = "";
-        state.promoApplied = false;
-        state.promoLabel = null;
-        showToast("Invalid or expired promo code");
-      }
-    });
-    el.proceedCheckoutBtn.addEventListener("click", () => openCheckout());
+    el.applyPromoBtn.addEventListener("click", () =>
+      withActionLoader(el.applyPromoBtn, { buttonText: "...", screen: false }, async () => {
+        const code = el.promoCodeInput.value.trim().toUpperCase();
+        if (!code) {
+          state.promoCode = "";
+          state.promoApplied = false;
+          state.promoLabel = null;
+          await syncServerQuote();
+          showToast("Promo code cleared");
+          return;
+        }
+        if (!window.BMAPI || !window.BMAPI.isBackendDbReady()) {
+          showToast("Promo verification requires the live backend server.");
+          return;
+        }
+        state.promoCode = code;
+        const quote = await syncServerQuote();
+        if (quote && quote.promoApplied) {
+          showToast(`Promo applied: ${quote.promoLabel}!`);
+        } else {
+          state.promoCode = "";
+          state.promoApplied = false;
+          state.promoLabel = null;
+          showToast("Invalid or expired promo code");
+        }
+      })
+    );
+    el.proceedCheckoutBtn.addEventListener("click", () =>
+      withActionLoader(
+        el.proceedCheckoutBtn,
+        { buttonText: "Opening Checkout...", title: "Preparing Checkout...", sub: "Please wait" },
+        () => openCheckout()
+      )
+    );
     el.whatsappCartBtn.addEventListener("click", () => {
       if (!state.cart.length) return;
       const { total } = getCartTotals();
@@ -2764,7 +2867,7 @@
           el.submitReviewBtn.disabled = true;
           el.submitReviewBtn.textContent = "Uploading Photo(s)...";
         }
-        showToast(`Preparing ${picked.length} review photo(s)...`);
+        showScreenLoader("Uploading Photo(s)...", "Please wait while we attach your photo");
         try {
           for (const file of picked) {
             try {
@@ -2786,6 +2889,7 @@
             showToast(`${reviewPhotosList.length} photo(s) attached — now click Submit Review!`);
           }
         } finally {
+          hideScreenLoader();
           isUploadingReviewPhotos = false;
           if (el.submitReviewBtn) {
             el.submitReviewBtn.disabled = false;
@@ -2812,38 +2916,46 @@
           showToast("Backend server is required to submit reviews.");
           return;
         }
-        const origText = el.submitReviewBtn.textContent;
-        el.submitReviewBtn.disabled = true;
-        el.submitReviewBtn.textContent = "Submitting...";
-        try {
-          const { orderId, productId, phone, onSubmitted } = activeReviewCtx;
-          const res = await window.BMAPI.submitReview({
-            orderId,
-            productId,
-            phone,
-            rating: reviewSelectedStars,
-            comment,
-            photos: reviewPhotosList
-          });
-          if (!res.updated) {
-            const cur = state.ratingSummary[productId] || { avg: 0, count: 0 };
-            const nextCount = cur.count + 1;
-            const nextAvg = Number((((cur.avg * cur.count) + reviewSelectedStars) / nextCount).toFixed(1));
-            state.ratingSummary[productId] = { avg: nextAvg, count: nextCount };
+        await withActionLoader(
+          el.reviewForm,
+          {
+            buttonText: "Submitting...",
+            title: "Saving Your Review...",
+            sub: "Please wait",
+            restoreButton: false
+          },
+          async () => {
+            try {
+              const { orderId, productId, phone, onSubmitted } = activeReviewCtx;
+              const res = await window.BMAPI.submitReview({
+                orderId,
+                productId,
+                phone,
+                rating: reviewSelectedStars,
+                comment,
+                photos: reviewPhotosList
+              });
+              if (!res.updated) {
+                const cur = state.ratingSummary[productId] || { avg: 0, count: 0 };
+                const nextCount = cur.count + 1;
+                const nextAvg = Number((((cur.avg * cur.count) + reviewSelectedStars) / nextCount).toFixed(1));
+                state.ratingSummary[productId] = { avg: nextAvg, count: nextCount };
+              }
+              renderCatalog();
+              if (state.activeView === "product" && state.quickViewProductId === productId) {
+                loadAndRenderProductReviews(productId, true);
+              }
+              if (typeof onSubmitted === "function") onSubmitted();
+              closeAllOverlays(false);
+              showToast("Thank you! Your verified review & photo are now live.");
+            } catch (err) {
+              showToast(err.message || "Could not submit review");
+              if (el.submitReviewBtn) {
+                el.submitReviewBtn.textContent = reviewSubmitDefaultLabel || "Submit Review";
+              }
+            }
           }
-          renderCatalog();
-          if (state.activeView === "product" && state.quickViewProductId === productId) {
-            loadAndRenderProductReviews(productId, true);
-          }
-          if (typeof onSubmitted === "function") onSubmitted();
-          closeAllOverlays(false);
-          showToast("Thank you! Your verified review & photo are now live.");
-        } catch (err) {
-          showToast(err.message || "Could not submit review");
-        } finally {
-          el.submitReviewBtn.disabled = false;
-          el.submitReviewBtn.textContent = origText;
-        }
+        );
       });
     }
 
@@ -2897,10 +3009,8 @@
             reader.readAsDataURL(file);
           });
 
+        showScreenLoader("Uploading Screenshot...", "Please wait");
         try {
-          if (window.BMAPI && window.BMAPI.isCloudinaryReady()) {
-            showToast("Uploading payment screenshot...");
-          }
           checkoutProofDataUrl = await uploadMediaWithFallback(
             file,
             "image",
@@ -2911,6 +3021,8 @@
           showToast("Payment screenshot attached");
         } catch (err) {
           showToast(err.message || "Could not attach screenshot");
+        } finally {
+          hideScreenLoader();
         }
       });
     }
@@ -3153,6 +3265,9 @@
     formatPKR,
     escapeHtml,
     showToast,
+    showScreenLoader,
+    hideScreenLoader,
+    withActionLoader,
     getCurrentUser,
     updateHeaderUserLabel,
     refreshPrivateDataFromBackend,

@@ -3489,6 +3489,83 @@ h1, h2, h3 {
   background: #f5f5f5;
 }
 
+/* Global Screen & Button Action Loaders */
+.bm-loader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(10, 10, 10, 0.44);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.bm-loader-overlay.hidden {
+  display: none !important;
+}
+
+.bm-loader-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 240px;
+  max-width: 90vw;
+  padding: 1.45rem 1.85rem;
+  text-align: center;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-light);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+}
+
+.bm-loader-card strong {
+  font-size: 0.96rem;
+  font-weight: 600;
+  margin-top: 0.2rem;
+}
+
+.bm-loader-spinner {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 3px solid #e5e7eb;
+  border-top-color: #0a0a0a;
+  animation: bmSpin 0.72s linear infinite;
+}
+
+.btn:disabled,
+button:disabled {
+  opacity: 0.68;
+  cursor: not-allowed;
+}
+
+.btn.is-loading {
+  pointer-events: none;
+  opacity: 0.78;
+}
+
+.btn.is-loading::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: bmSpin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes bmSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 
 
 
