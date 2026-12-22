@@ -23,6 +23,7 @@
     uKpiWishlist: document.getElementById("uKpiWishlist"),
     uKpiSpent: document.getElementById("uKpiSpent"),
     userRecentOrders: document.getElementById("userRecentOrders"),
+    userOrdersSearch: document.getElementById("userOrdersSearch"),
     userOrdersList: document.getElementById("userOrdersList"),
     userWishlistGrid: document.getElementById("userWishlistGrid"),
     userProfileForm: document.getElementById("userProfileForm"),
@@ -80,14 +81,18 @@
 
     // Admin Orders, Brands, Categories, Customers
     adminOrderStatusFilter: document.getElementById("adminOrderStatusFilter"),
+    adminOrdersSearch: document.getElementById("adminOrdersSearch"),
     adminOrdersList: document.getElementById("adminOrdersList"),
+    adminRecentOrdersSearch: document.getElementById("adminRecentOrdersSearch"),
     addBrandForm: document.getElementById("addBrandForm"),
     newBrandName: document.getElementById("newBrandName"),
     adminBrandsCloud: document.getElementById("adminBrandsCloud"),
     addCategoryForm: document.getElementById("addCategoryForm"),
     newCategoryName: document.getElementById("newCategoryName"),
     adminCategoriesCloud: document.getElementById("adminCategoriesCloud"),
+    adminCustomersSearch: document.getElementById("adminCustomersSearch"),
     adminCustomersList: document.getElementById("adminCustomersList"),
+    adminReviewsSearch: document.getElementById("adminReviewsSearch"),
     adminReviewsList: document.getElementById("adminReviewsList"),
     cancelReasonModal: document.getElementById("cancelReasonModal"),
     cancelReasonOrderHeading: document.getElementById("cancelReasonOrderHeading"),
@@ -234,6 +239,29 @@
       .join("") + `</div>`;
   }
 
+  function renderUserOrdersFiltered() {
+    const user = S.getCurrentUser();
+    if (!user || !el.userOrdersList) return;
+    const allOrders = getUserOrders(user);
+    const q = el.userOrdersSearch ? el.userOrdersSearch.value : "";
+    const filtered = allOrders.filter((o) =>
+      S.matchesSearchQuery(q, [
+        o.orderId,
+        o.status,
+        o.city,
+        o.payment,
+        o.date,
+        o.cancelReason,
+        ...(Array.isArray(o.items) ? o.items.map((i) => `${i.brand} ${i.title}`) : [])
+      ])
+    );
+    if (String(q || "").trim() && !filtered.length) {
+      el.userOrdersList.innerHTML = `<p style="color:var(--ink-muted); padding:1rem 0;">No orders match your search.</p>`;
+      return;
+    }
+    el.userOrdersList.innerHTML = renderOrderCards(filtered);
+  }
+
   function renderUserDashboard() {
     const user = S.getCurrentUser();
     const isLoggedIn = Boolean(user);
@@ -262,7 +290,7 @@
     el.uKpiSpent.textContent = S.formatPKR(totalSpent);
 
     el.userRecentOrders.innerHTML = renderOrderCards(orders.slice(0, 3));
-    el.userOrdersList.innerHTML = renderOrderCards(orders);
+    renderUserOrdersFiltered();
 
     // Wishlist grid
     const saved = S.state.products.filter((p) => S.state.wishlist.includes(p.id));
@@ -407,9 +435,32 @@
       })
       .join("");
 
-    // Recent Orders Table
+    renderAdminRecentOrders();
+  }
+
+  function renderAdminRecentOrders() {
+    if (!el.adminRecentOrdersTable) return;
     if (!S.state.orders.length) {
       el.adminRecentOrdersTable.innerHTML = `<p style="color:var(--ink-muted);">No customer orders recorded yet.</p>`;
+      return;
+    }
+    const q = el.adminRecentOrdersSearch ? el.adminRecentOrdersSearch.value : "";
+    const hasQuery = Boolean(String(q || "").trim());
+    const matches = S.state.orders.filter((o) =>
+      S.matchesSearchQuery(q, [
+        o.orderId,
+        o.customer,
+        o.phone,
+        o.city,
+        o.status,
+        o.payment,
+        o.date,
+        ...(Array.isArray(o.items) ? o.items.map((i) => `${i.brand} ${i.title}`) : [])
+      ])
+    );
+    const rows = hasQuery ? matches.slice(0, 20) : matches.slice(0, 5);
+    if (!rows.length) {
+      el.adminRecentOrdersTable.innerHTML = `<p style="color:var(--ink-muted); padding:0.75rem 0;">No recent orders match your search.</p>`;
       return;
     }
 
@@ -426,8 +477,7 @@
             </tr>
           </thead>
           <tbody>
-            ${S.state.orders
-              .slice(0, 5)
+            ${rows
               .map(
                 (o) => `
               <tr>
@@ -480,10 +530,25 @@
 
   function renderAdminOrders() {
     const filter = el.adminOrderStatusFilter.value;
-    const list = S.state.orders.filter((o) => filter === "All" || o.status === filter);
+    const q = el.adminOrdersSearch ? el.adminOrdersSearch.value : "";
+    const list = S.state.orders.filter(
+      (o) =>
+        (filter === "All" || o.status === filter) &&
+        S.matchesSearchQuery(q, [
+          o.orderId,
+          o.customer,
+          o.phone,
+          o.city,
+          o.address,
+          o.payment,
+          o.status,
+          o.cancelReason,
+          ...(Array.isArray(o.items) ? o.items.map((i) => `${i.brand} ${i.title}`) : [])
+        ])
+    );
 
     if (!list.length) {
-      el.adminOrdersList.innerHTML = `<p style="color:var(--ink-muted); text-align:center; padding:1.5rem;">No orders found for this filter.</p>`;
+      el.adminOrdersList.innerHTML = `<p style="color:var(--ink-muted); text-align:center; padding:1.5rem;">No orders found matching your search or filter.</p>`;
       return;
     }
 
@@ -561,6 +626,16 @@
   }
 
   function renderAdminCustomers() {
+    const q = el.adminCustomersSearch ? el.adminCustomersSearch.value : "";
+    const list = (S.state.users || []).filter((u) =>
+      S.matchesSearchQuery(q, [u.name, u.email, u.phone, u.city])
+    );
+    if (!list.length) {
+      el.adminCustomersList.innerHTML = `<p style="color:var(--ink-muted); padding:1rem 0;">${
+        String(q || "").trim() ? "No customers match your search." : "No registered customers found yet."
+      }</p>`;
+      return;
+    }
     el.adminCustomersList.innerHTML = `
       <div class="dash-table-wrap">
         <table class="dash-table">
@@ -574,7 +649,7 @@
             </tr>
           </thead>
           <tbody>
-            ${S.state.users
+            ${list
               .map((u) => {
                 const orders = getUserOrders(u);
                 const spent = orders.reduce((s, o) => s + Number(o.total || 0), 0);
@@ -678,9 +753,25 @@
 
   function renderAdminReviews() {
     if (!el.adminReviewsList) return;
-    const list = Array.isArray(S.state.reviews) ? S.state.reviews : [];
-    if (!list.length) {
+    const allReviews = Array.isArray(S.state.reviews) ? S.state.reviews : [];
+    if (!allReviews.length) {
       el.adminReviewsList.innerHTML = `<p class="muted-small" style="margin:0;">No customer reviews submitted yet. Reviews appear here after delivered buyers submit ratings &amp; photos.</p>`;
+      return;
+    }
+    const q = el.adminReviewsSearch ? el.adminReviewsSearch.value : "";
+    const list = allReviews.filter((r) =>
+      S.matchesSearchQuery(q, [
+        r.productTitle,
+        r.productId,
+        r.customerName,
+        r.orderId,
+        r.city,
+        r.comment,
+        `${r.rating} star`
+      ])
+    );
+    if (!list.length) {
+      el.adminReviewsList.innerHTML = `<p style="color:var(--ink-muted); padding:0.75rem 0;">No reviews match your search.</p>`;
       return;
     }
     el.adminReviewsList.innerHTML = `<div class="admin-orders-list">` + list
@@ -2037,6 +2128,11 @@
     }
 
     el.adminOrderStatusFilter.addEventListener("change", renderAdminOrders);
+    if (el.userOrdersSearch) el.userOrdersSearch.addEventListener("input", renderUserOrdersFiltered);
+    if (el.adminRecentOrdersSearch) el.adminRecentOrdersSearch.addEventListener("input", renderAdminRecentOrders);
+    if (el.adminOrdersSearch) el.adminOrdersSearch.addEventListener("input", renderAdminOrders);
+    if (el.adminCustomersSearch) el.adminCustomersSearch.addEventListener("input", renderAdminCustomers);
+    if (el.adminReviewsSearch) el.adminReviewsSearch.addEventListener("input", renderAdminReviews);
     el.adminOrdersList.addEventListener("change", async (e) => {
       const sel = e.target.closest("[data-order-status]");
       if (!sel) return;

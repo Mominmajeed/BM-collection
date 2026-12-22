@@ -3600,6 +3600,21 @@ button:disabled {
   padding: 0.34rem 0.65rem;
 }
 
+.dash-search-input {
+  cursor: text;
+  min-width: 230px;
+  max-width: 100%;
+  flex: 0 1 280px;
+}
+
+@media (max-width: 640px) {
+  .dash-search-input {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+}
+
 
 
 

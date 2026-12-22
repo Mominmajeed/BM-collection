@@ -438,6 +438,14 @@
     return "PKR " + Number(amount || 0).toLocaleString("en-PK");
   }
 
+  function matchesSearchQuery(query, fields) {
+    const q = String(query || "").trim().toLowerCase();
+    if (!q) return true;
+    return (Array.isArray(fields) ? fields : [fields]).some((f) =>
+      String(f ?? "").toLowerCase().includes(q)
+    );
+  }
+
   function escapeHtml(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -1956,6 +1964,41 @@
         }))
       );
 
+      const renderPdpReviewCards = (items) =>
+        items.length
+          ? items
+              .map((r) => {
+                const photos = Array.isArray(r.photos) ? r.photos : [];
+                return `
+                  <article class="pdp-review-card">
+                    <div class="pdp-review-top">
+                      <div>
+                        <strong>${escapeHtml(r.customerName)}</strong>
+                        <div class="muted-small">${escapeHtml(r.city || "Pakistan")}${r.date ? " • " + escapeHtml(r.date) : ""}</div>
+                      </div>
+                      <span class="pdp-review-verified">✓ Verified Buyer</span>
+                    </div>
+                    <div class="pdp-rating-stars" aria-label="${r.rating} out of 5 stars">${renderStarsText(r.rating)}</div>
+                    <p class="pdp-review-comment">${escapeHtml(r.comment)}</p>
+                    ${photos.length
+                      ? `<div class="pdp-review-photos">
+                           ${photos
+                             .map(
+                               (ph) => `
+                               <button type="button" data-lightbox-url="${escapeHtml(ph)}" data-lightbox-cap="${escapeHtml(r.customerName)} (${r.rating}★)">
+                                 <img src="${escapeHtml(sanitizeImageUrl(ph))}" alt="Buyer parcel photo" loading="lazy" />
+                               </button>
+                             `
+                             )
+                             .join("")}
+                         </div>`
+                      : ""}
+                  </article>
+                `;
+              })
+              .join("")
+          : `<p class="muted-small">No reviews match your search.</p>`;
+
       sec.innerHTML = `
         <div class="pdp-reviews-head">
           <div class="pdp-rating-overview">
@@ -1978,6 +2021,7 @@
                 .join("")}
             </div>
           </div>
+          <input type="search" id="pdpReviewsSearch" class="select-input dash-search-input" placeholder="Search reviews (name, city, text)..." />
         </div>
 
         ${allPhotos.length
@@ -1994,46 +2038,32 @@
              </div>`
           : ""}
 
-        <div class="pdp-reviews-grid">
-          ${reviews
-            .map((r) => {
-              const photos = Array.isArray(r.photos) ? r.photos : [];
-              return `
-                <article class="pdp-review-card">
-                  <div class="pdp-review-top">
-                    <div>
-                      <strong>${escapeHtml(r.customerName)}</strong>
-                      <div class="muted-small">${escapeHtml(r.city || "Pakistan")}${r.date ? " • " + escapeHtml(r.date) : ""}</div>
-                    </div>
-                    <span class="pdp-review-verified">✓ Verified Buyer</span>
-                  </div>
-                  <div class="pdp-rating-stars" aria-label="${r.rating} out of 5 stars">${renderStarsText(r.rating)}</div>
-                  <p class="pdp-review-comment">${escapeHtml(r.comment)}</p>
-                  ${photos.length
-                    ? `<div class="pdp-review-photos">
-                         ${photos
-                           .map(
-                             (ph) => `
-                             <button type="button" data-lightbox-url="${escapeHtml(ph)}" data-lightbox-cap="${escapeHtml(r.customerName)} (${r.rating}★)">
-                               <img src="${escapeHtml(sanitizeImageUrl(ph))}" alt="Buyer parcel photo" loading="lazy" />
-                             </button>
-                           `
-                           )
-                           .join("")}
-                       </div>`
-                    : ""}
-                </article>
-              `;
-            })
-            .join("")}
+        <div class="pdp-reviews-grid" id="pdpReviewsGrid">
+          ${renderPdpReviewCards(reviews)}
         </div>
       `;
 
-      sec.querySelectorAll("[data-lightbox-url]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          openPhotoLightbox(btn.dataset.lightboxUrl, btn.dataset.lightboxCap || "");
+      const bindLightboxClicks = (root) => {
+        if (!root) return;
+        root.querySelectorAll("[data-lightbox-url]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            openPhotoLightbox(btn.dataset.lightboxUrl, btn.dataset.lightboxCap || "");
+          });
         });
-      });
+      };
+      bindLightboxClicks(sec);
+
+      const revSearch = document.getElementById("pdpReviewsSearch");
+      const revGrid = document.getElementById("pdpReviewsGrid");
+      if (revSearch && revGrid) {
+        revSearch.addEventListener("input", () => {
+          const filtered = reviews.filter((r) =>
+            matchesSearchQuery(revSearch.value, [r.customerName, r.city, r.comment, r.date, `${r.rating} star`])
+          );
+          revGrid.innerHTML = renderPdpReviewCards(filtered);
+          bindLightboxClicks(revGrid);
+        });
+      }
     } catch {
       sec.innerHTML = `<p class="muted-small">Could not load customer reviews right now.</p>`;
     }
@@ -3279,6 +3309,7 @@
     getPhoneVariants,
     formatPKR,
     escapeHtml,
+    matchesSearchQuery,
     showToast,
     renderOrderCancelNotice,
     openOverlay,
